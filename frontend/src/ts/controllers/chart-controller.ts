@@ -21,6 +21,7 @@ import {
   type ChartDataset,
   type ChartType,
   type DefaultDataPoint,
+  type LegendItem,
   type PluginChartOptions,
   type ScaleChartOptions,
   TooltipItem,
@@ -120,6 +121,70 @@ function chartCanvasOrStub(selector: string): HTMLCanvasElement {
   stub.setAttribute("data-chart-stub", selector);
   return stub;
 }
+
+// Resolves the color a dataset is actually drawn with: the line color for
+// line datasets, otherwise the fill of its points or bars. Colors can be
+// scriptable, so they are resolved through the dataset controller.
+function legendColor(chart: Chart, index: number): string {
+  const meta = chart.getDatasetMeta(index);
+  const dataset = chart.data.datasets[index];
+  const drawsLine =
+    meta.type === "line" &&
+    dataset !== undefined &&
+    "borderWidth" in dataset &&
+    dataset.borderWidth !== 0;
+  const style = drawsLine
+    ? meta.controller.getStyle(undefined as unknown as number, false)
+    : meta.controller.getStyle(0, false);
+  const color: unknown = drawsLine
+    ? style["borderColor"]
+    : style["backgroundColor"];
+  if (typeof color !== "string") return "rgba(125, 125, 125, 1)";
+  // Draw legend icons fully opaque (e.g. raw is a translucent "#rrggbb99"),
+  // otherwise the small icons are hard to see.
+  return /^#[0-9a-f]{8}$/i.test(color) ? color.slice(0, 7) : color;
+}
+
+// Draws the errors legend item as an "x" and the other datasets as plain
+// lines (dashed when the dataset itself is dashed) instead of boxes.
+function resultLegendLabels(chart: Chart): LegendItem[] {
+  return chart.data.datasets
+    .map((dataset, index) => ({ dataset, index }))
+    .sort((a, b) => (a.dataset.order ?? 0) - (b.dataset.order ?? 0))
+    .map(({ dataset, index }) => {
+      const isErrors = dataset.label === "errors";
+      const isDashed =
+        "borderDash" in dataset &&
+        Array.isArray(dataset.borderDash) &&
+        dataset.borderDash.length > 0;
+      const hidden = !chart.isDatasetVisible(index);
+      const color = legendColor(chart, index);
+      return {
+        text: dataset.label ?? "",
+        datasetIndex: index,
+        hidden,
+        fillStyle: "transparent",
+        // fade the icon of hidden datasets, on top of the struck-through text
+        strokeStyle:
+          hidden && /^#[0-9a-f]{6}$/i.test(color) ? `${color}55` : color,
+        lineWidth: isErrors ? 3 : 4,
+        lineCap: isDashed ? "butt" : "round",
+        lineDash: isDashed ? [5, 3] : [],
+        pointStyle: isErrors ? "crossRot" : "line",
+      };
+    });
+}
+
+const resultLegendOptions = {
+  labels: {
+    usePointStyle: true,
+    // point-style icons are sized to the font, so a larger font also means
+    // longer lines and a bigger "x"
+    font: { size: 14 },
+    padding: 20,
+    generateLabels: resultLegendLabels,
+  },
+};
 
 let prevTi: TooltipItem<"line" | "scatter"> | undefined;
 export const result = new ChartWithUpdateColors<
@@ -278,6 +343,7 @@ export const result = new ChartWithUpdateColors<
       },
     },
     plugins: {
+      legend: resultLegendOptions,
       annotation: {
         annotations: [],
       },
@@ -373,6 +439,7 @@ export const accountHistory = new ChartWithUpdateColors<
     datasets: [
       {
         yAxisID: "wpm",
+        label: "wpm",
         data: [],
         fill: false,
         borderWidth: 0,
@@ -380,6 +447,7 @@ export const accountHistory = new ChartWithUpdateColors<
       },
       {
         yAxisID: "pb",
+        label: "pb",
         data: [],
         fill: false,
         stepped: true,
@@ -389,6 +457,7 @@ export const accountHistory = new ChartWithUpdateColors<
       },
       {
         yAxisID: "acc",
+        label: "acc",
         fill: false,
         data: [],
         pointStyle: "triangle",
@@ -398,6 +467,7 @@ export const accountHistory = new ChartWithUpdateColors<
       },
       {
         yAxisID: "wpmAvgTen",
+        label: "wpm avg 10",
         data: [],
         fill: false,
         pointRadius: 0,
@@ -406,6 +476,7 @@ export const accountHistory = new ChartWithUpdateColors<
       },
       {
         yAxisID: "accAvgTen",
+        label: "acc avg 10",
         data: [],
         fill: false,
         pointRadius: 0,
@@ -414,6 +485,7 @@ export const accountHistory = new ChartWithUpdateColors<
       },
       {
         yAxisID: "wpmAvgHundred",
+        label: "wpm avg 100",
         data: [],
         fill: false,
         pointRadius: 0,
@@ -422,7 +494,7 @@ export const accountHistory = new ChartWithUpdateColors<
       },
       {
         yAxisID: "accAvgHundred",
-        label: "accAvgHundred",
+        label: "acc avg 100",
         data: [],
         fill: false,
         pointRadius: 0,
@@ -550,6 +622,7 @@ export const accountHistory = new ChartWithUpdateColors<
     },
 
     plugins: {
+      legend: resultLegendOptions,
       annotation: {
         annotations: [],
       },
@@ -734,6 +807,7 @@ export const accountActivity = new ChartWithUpdateColors<
       },
     },
     plugins: {
+      legend: resultLegendOptions,
       annotation: {
         annotations: [],
       },
@@ -840,6 +914,7 @@ export const accountHistogram = new ChartWithUpdateColors<
       },
     },
     plugins: {
+      legend: resultLegendOptions,
       annotation: {
         annotations: [],
       },
@@ -1066,6 +1141,7 @@ export const miniResult = new ChartWithUpdateColors<
       },
     },
     plugins: {
+      legend: resultLegendOptions,
       annotation: {
         annotations: [],
       },
@@ -1197,6 +1273,15 @@ async function updateColors<
     scale.ticks.color = subcolor;
     scale.title.color = subcolor;
   }
+
+  // Chart.js defaults legend text to a fixed grey that is unreadable on
+  // dark themes, so follow the theme text color instead.
+  const legendLabels = (
+    chart.options as
+      | { plugins?: { legend?: { labels?: { color?: string } } } }
+      | undefined
+  )?.plugins?.legend?.labels;
+  if (legendLabels !== undefined) legendLabels.color = textcolor;
 
   if (chart.id === result.id) {
     const c = chart as unknown as typeof result;

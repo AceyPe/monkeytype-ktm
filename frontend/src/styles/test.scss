@@ -188,7 +188,14 @@
       font-size: 1.5rem;
       color: var(--main-color);
     }
+  }
 
+  // only show the "Practice Mode" title while typing, not on the results
+  &:has(#result:not(.hidden)) .testModeHeader .practiceModeTitle {
+    display: none;
+  }
+
+  .testModeHeader {
     .marathonCallout {
       display: block;
       margin-top: 0.35rem;
