@@ -376,7 +376,6 @@ type LeaderboardBoard = z.infer<typeof LeaderboardBoardSchema>;
 type State = {
   type: LeaderboardType;
   board: LeaderboardBoard;
-  contestYear: number | null;
   contestId: string | null;
   loading: boolean;
   updating: boolean;
@@ -398,7 +397,6 @@ const state = {
   loading: true,
   updating: false,
   board: "practice",
-  contestYear: null,
   contestId: null,
   type: "allTime",
   mode: "time",
@@ -435,7 +433,6 @@ const UrlParameterSchema = SelectorSchema.extend({
   page: z.number(),
   goToUserPage: z.boolean(),
   board: LeaderboardBoardSchema,
-  year: z.number().int(),
   contestId: z.string(),
 }).partial();
 type UrlParameter = z.infer<typeof UrlParameterSchema>;
@@ -494,38 +491,12 @@ function resetPublicContests(): void {
   publicContestsLoaded = false;
 }
 
-function contestYearOf(contest: Contest): number {
-  return new UTCDateMini(contest.date).getUTCFullYear();
-}
-
-function sortedContestYears(): number[] {
-  return [...new Set(publicContests.map(contestYearOf))].sort((a, b) => b - a);
-}
-
-function contestsInYear(year: number): Contest[] {
-  return publicContests
-    .filter((contest) => contestYearOf(contest) === year)
-    .sort((a, b) => b.date - a.date);
+function sortedContests(): Contest[] {
+  return [...publicContests].sort((a, b) => b.date - a.date);
 }
 
 function applyContestSelection(): void {
-  const years = sortedContestYears();
-  if (years.length === 0) {
-    state.contestYear = null;
-    state.contestId = null;
-    return;
-  }
-
-  if (state.contestYear === null || !years.includes(state.contestYear)) {
-    state.contestYear = years[0] ?? null;
-  }
-
-  if (state.contestYear === null) {
-    state.contestId = null;
-    return;
-  }
-
-  const contests = contestsInYear(state.contestYear);
+  const contests = sortedContests();
   const selected = contests.find((contest) => contest._id === state.contestId);
   state.contestId = selected?._id ?? contests[0]?._id ?? null;
 }
@@ -540,68 +511,37 @@ function updateSourceToggle(): void {
     .attr("aria-selected", "true");
 }
 
-function updateYearButtons(): void {
-  const yearGroup = $(".page.pageLeaderboards .buttonGroup.yearButtons");
+function updateContestButtons(): void {
   const contestGroup = $(".page.pageLeaderboards .buttonGroup.contestButtons");
 
   if (!isContestBoard()) {
-    yearGroup.addClass("hidden").empty();
-    contestGroup.addClass("hidden").empty();
-    return;
-  }
-
-  const years = sortedContestYears();
-  yearGroup.removeClass("hidden");
-
-  if (years.length === 0) {
-    yearGroup.html(
-      `<div class="emptyYears">No public ${contestLabel()}s</div>`,
-    );
-    contestGroup.addClass("hidden").empty();
-    return;
-  }
-
-  yearGroup.html(
-    years
-      .map(
-        (year) => `
-          <button type="button" data-year="${year}" class="${
-            year === state.contestYear ? "active" : ""
-          }">
-            <i class="fas fa-calendar-alt"></i>
-            ${year}
-          </button>
-        `,
-      )
-      .join(""),
-  );
-
-  if (state.contestYear === null) {
-    contestGroup.addClass("hidden").empty();
-    return;
-  }
-
-  const contests = contestsInYear(state.contestYear);
-  if (contests.length <= 1) {
     contestGroup.addClass("hidden").empty();
     return;
   }
 
   contestGroup.removeClass("hidden");
+  const contests = sortedContests();
+
+  if (contests.length === 0) {
+    contestGroup.html(
+      `<div class="emptyContests">No public ${contestLabel()}s</div>`,
+    );
+    return;
+  }
+
   contestGroup.html(
-    `<div class="divider"></div>` +
-      contests
-        .map(
-          (contest) => `
-            <button type="button" data-contest-id="${escapeHtml(contest._id)}" class="${
-              contest._id === state.contestId ? "active" : ""
-            }">
-              <i class="fas fa-trophy"></i>
-              ${escapeHtml(contest.title)}
-            </button>
-          `,
-        )
-        .join(""),
+    contests
+      .map(
+        (contest) => `
+          <button type="button" data-contest-id="${escapeHtml(contest._id)}" class="${
+            contest._id === state.contestId ? "active" : ""
+          }">
+            <i class="fas fa-trophy"></i>
+            ${escapeHtml(contest.title)}
+          </button>
+        `,
+      )
+      .join(""),
   );
 }
 
@@ -1677,7 +1617,7 @@ function updateSideButtons(): void {
     updateLanguageButtons();
   }
   updateTypeButtons();
-  updateYearButtons();
+  updateContestButtons();
   updateSourceToggle();
 }
 
@@ -2081,9 +2021,6 @@ function updateGetParameters(): void {
 
   if (isContestBoard()) {
     params.board = state.board;
-    if (state.contestYear !== null) {
-      params.year = state.contestYear;
-    }
     if (state.contestId !== null) {
       params.contestId = state.contestId;
     }
@@ -2136,7 +2073,6 @@ function readGetParameters(params?: UrlParameter): void {
   }
 
   state.board = params.board ?? "practice";
-  state.contestYear = params.year ?? null;
   state.contestId = params.contestId ?? null;
 
   if (params.type !== undefined) {
@@ -2247,7 +2183,6 @@ $(".page.pageLeaderboards .leaderboardSourceToggle").on(
     const board = parsed.data;
 
     state.board = board;
-    state.contestYear = null;
     state.contestId = null;
     resetPublicContests();
     state.page = 0;
@@ -2258,26 +2193,6 @@ $(".page.pageLeaderboards .leaderboardSourceToggle").on(
     if (board === "practice") {
       checkIfLeaderboardIsValid();
     }
-    updateTitle();
-    updateSideButtons();
-    updateGetParameters();
-    void requestData();
-  },
-);
-
-$(".page.pageLeaderboards .buttonGroup.yearButtons").on(
-  "click",
-  "button",
-  function () {
-    if (!isContestBoard()) return;
-    const year = Number($(this).attr("data-year"));
-    if (!Number.isInteger(year) || state.contestYear === year) return;
-    state.contestYear = year;
-    state.contestId = null;
-    state.page = 0;
-    state.data = null;
-    state.loading = true;
-    applyContestSelection();
     updateTitle();
     updateSideButtons();
     updateGetParameters();
