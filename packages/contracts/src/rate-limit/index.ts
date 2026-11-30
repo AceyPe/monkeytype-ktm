@@ -155,6 +155,16 @@ export const limits = {
     max: 120,
   },
 
+  faqGet: {
+    window: "minute",
+    max: 60,
+  },
+
+  faqUpdate: {
+    window: "hour",
+    max: 60,
+  },
+
   // get public speed stats
   publicStatsGet: {
     window: "minute",

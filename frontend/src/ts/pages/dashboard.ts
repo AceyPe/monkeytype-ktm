@@ -35,12 +35,14 @@ import {
 } from "@monkeytype/contracts/analytics";
 import * as DB from "../db";
 import * as DashboardAnalytics from "../elements/dashboard-analytics";
+import * as DashboardFaq from "../elements/dashboard-faq";
 
 const DashboardSectionSchema = z.enum([
   "contests",
   "mini-contests",
   "users",
   "analytics",
+  "faq",
 ]);
 type DashboardSection = z.infer<typeof DashboardSectionSchema>;
 type ContestKind = ContestLeaderboardModal.ContestKind;
@@ -675,6 +677,10 @@ function updateContent(): void {
   pageElement
     .find(".analyticsPanel")
     .toggleClass("hidden", state.section !== "analytics");
+  pageElement.find(".faqPanel").toggleClass("hidden", state.section !== "faq");
+
+  // the FAQ panel renders itself, see elements/dashboard-faq
+  if (state.section === "faq") return;
 
   if (state.section === "analytics") {
     const analytics = state.analytics;
@@ -1160,6 +1166,9 @@ pageElement.on("click", ".sectionButtons button", function () {
   } else {
     stopAnalyticsPolling();
   }
+  if (section === "faq") {
+    void DashboardFaq.load();
+  }
 });
 
 pageElement.on("change", ".analyticsRange", function () {
@@ -1392,6 +1401,11 @@ export const page = new PageWithUrlParams({
 
     if (state.section === "analytics") {
       await fetchAnalytics();
+      return;
+    }
+
+    if (state.section === "faq") {
+      await DashboardFaq.load();
       return;
     }
 

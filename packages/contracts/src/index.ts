@@ -17,6 +17,7 @@ import { contactContract } from "./contact";
 import { contestsContract } from "./contests";
 import { miniContestsContract } from "./mini-contests";
 import { analyticsContract } from "./analytics";
+import { faqContract } from "./faq";
 
 const c = initContract();
 
@@ -39,6 +40,7 @@ export const contract = c.router({
   contests: contestsContract,
   miniContests: miniContestsContract,
   analytics: analyticsContract,
+  faq: faqContract,
 });
 
 /**
