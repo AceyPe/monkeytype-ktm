@@ -311,11 +311,12 @@ export function areCharactersVisuallyEqual(
 }
 
 export function toHex(buffer: ArrayBuffer): string {
-  // @ts-expect-error modern browsers
-  if (Uint8Array.prototype.toHex !== undefined) {
-    // @ts-expect-error modern browsers
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-call
-    return new Uint8Array(buffer).toHex() as string;
+  // toHex is only available in modern browsers
+  const bytes = new Uint8Array(buffer) as Uint8Array & {
+    toHex?: () => string;
+  };
+  if (typeof bytes.toHex === "function") {
+    return bytes.toHex();
   }
   const hashArray = Array.from(new Uint8Array(buffer));
   const hashHex = hashArray
