@@ -4,6 +4,7 @@ import { getFunbox } from "@monkeytype/funbox";
 
 export type LbPersonalBests = {
   time: Record<number, Record<string, PersonalBest>>;
+  words?: Record<number, Record<string, PersonalBest>>;
 };
 
 type CheckAndUpdatePbResult = {
@@ -170,8 +171,8 @@ export function updateLeaderboardPersonalBests(
   const lbPb = lbPersonalBests ?? {};
   const mode = result.mode as keyof typeof lbPb;
   const mode2 = result.mode2 as unknown as keyof (typeof lbPb)[typeof mode];
-  lbPb[mode] ??= {};
-  lbPb[mode][mode2] ??= {};
+  const lbPbMode = (lbPb[mode] ??= {});
+  lbPbMode[mode2] ??= {};
 
   const bestForEveryLanguage: Record<string, PersonalBest> = {};
   (userPersonalBests[mode][mode2] as PersonalBest[]).forEach(
@@ -186,18 +187,18 @@ export function updateLeaderboardPersonalBests(
     },
   );
   Object.entries(bestForEveryLanguage).forEach(([language, pb]) => {
-    const languageDoesNotExist = lbPb[mode][mode2]?.[language] === undefined;
+    const languageDoesNotExist = lbPbMode[mode2]?.[language] === undefined;
     const languageIsEmpty =
-      lbPb[mode][mode2]?.[language] &&
-      Object.keys(lbPb[mode][mode2][language]).length === 0;
+      lbPbMode[mode2]?.[language] &&
+      Object.keys(lbPbMode[mode2][language]).length === 0;
 
     if (
       (languageDoesNotExist ||
         languageIsEmpty ||
-        (lbPb[mode][mode2]?.[language]?.wpm ?? 0) < pb.wpm) &&
-      lbPb[mode][mode2] !== undefined
+        (lbPbMode[mode2]?.[language]?.wpm ?? 0) < pb.wpm) &&
+      lbPbMode[mode2] !== undefined
     ) {
-      lbPb[mode][mode2][language] = pb;
+      lbPbMode[mode2][language] = pb;
     }
   });
   return lbPb;
@@ -206,5 +207,6 @@ export function updateLeaderboardPersonalBests(
 function shouldUpdateLeaderboardPersonalBests(result: Result): boolean {
   const isValidTimeMode =
     result.mode === "time" && (result.mode2 === "15" || result.mode2 === "60");
-  return isValidTimeMode && !result.lazyMode;
+  const isValidWordsMode = result.mode === "words" && result.mode2 === "10";
+  return (isValidTimeMode || isValidWordsMode) && !result.lazyMode;
 }

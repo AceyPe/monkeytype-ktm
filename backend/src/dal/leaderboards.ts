@@ -843,10 +843,12 @@ export async function createIndicies(): Promise<void> {
     .minTimeTyping;
   await createIndex("lbPersonalBests.time.15.english", minTimeTyping);
   await createIndex("lbPersonalBests.time.60.english", minTimeTyping);
+  await createIndex("lbPersonalBests.words.10.english", minTimeTyping);
 
   if (isDevEnvironment()) {
     Logger.info("Updating leaderboards in dev mode...");
     await update("time", "15", "english");
     await update("time", "60", "english");
+    await update("words", "10", "english");
   }
 }

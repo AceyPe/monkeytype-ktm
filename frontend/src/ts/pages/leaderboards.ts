@@ -342,8 +342,8 @@ function closeLeaderboardEntryStatsModal(): void {
 
 type AllTimeState = {
   type: "allTime";
-  mode: "time";
-  mode2: "15" | "60";
+  mode: "time" | "words";
+  mode2: "15" | "60" | "10";
   language: "english";
   data: LeaderboardEntry[] | null;
   count: number;
@@ -460,6 +460,9 @@ const validLeaderboards: ValidLeaderboards = {
     time: {
       "15": ["english"],
       "60": ["english"],
+    },
+    words: {
+      "10": ["english"],
     },
   },
   daily: {},
@@ -910,7 +913,7 @@ async function requestData(update = false): Promise<void> {
   if (state.type === "allTime") {
     requests = defineRequests(Ape.leaderboards.get, Ape.leaderboards.getRank, {
       language: "english",
-      mode: "time",
+      mode: state.mode,
       mode2: state.mode2,
     });
   } else if (state.type === "daily") {
@@ -1280,6 +1283,8 @@ function fillTable(): void {
 
 function getLbMemoryDifference(): number | null {
   if (state.type !== "allTime") return null;
+  // rank memory is only stored for the time leaderboards
+  if (state.mode !== "time") return null;
   if (state.userData === null) return null;
 
   const memory =
@@ -1413,7 +1418,10 @@ function fillUser(): void {
     };
 
     const html = `
-          <div class="rank">${formatRank(rank)}</div>
+          <div class="rank">
+            <div class="title">global rank</div>
+            <div class="value">${formatRank(rank)}</div>
+          </div>
         <div class="stat">
           <div class="title">region rank</div>
           <div class="value">${formatRank(userData.regionRank)}</div>
@@ -1515,7 +1523,10 @@ function fillUser(): void {
     };
 
     const html = `
-          <div class="rank">${formatRank(rank)}</div>
+          <div class="rank">
+            <div class="title">global rank</div>
+            <div class="value">${formatRank(rank)}</div>
+          </div>
         <div class="stat ">
           <div class="title">region rank</div>
           <div class="value">${formatRank(userData.regionRank)}</div>
@@ -2051,6 +2062,7 @@ function updateGetParameters(): void {
 
   params.type = state.type;
   if (state.type === "allTime") {
+    params.mode = state.mode;
     params.mode2 = state.mode2;
   } else if (state.type === "daily") {
     params.mode = state.mode;
@@ -2139,6 +2151,8 @@ function readGetParameters(params?: UrlParameter): void {
   syncRankScopeFromFilters();
 
   if (state.type === "allTime") {
+    // mode isn't in older urls, those are always time leaderboards
+    state.mode = (params.mode ?? "time") as AllTimeState["mode"];
     if (params.mode2 !== undefined) {
       state.mode2 = params.mode2 as AllTimeState["mode2"];
     }

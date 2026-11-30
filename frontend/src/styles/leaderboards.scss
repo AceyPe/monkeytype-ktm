@@ -5,7 +5,9 @@
     grid-template-areas:
       "toggle toggle"
       "buttons table";
-    grid-template-columns: 20rem 1fr;
+    // size the categories menu to its labels (capped) to leave more room
+    // for the table columns
+    grid-template-columns: fit-content(15rem) 1fr;
 
     .leaderboardSourceToggle {
       grid-area: toggle;
@@ -26,6 +28,14 @@
         min-width: 7.5rem;
         padding: 0.45em 1.25em;
         background: transparent;
+        color: var(--text-color);
+
+        // the global button hover turns the text bg-colored, which is
+        // invisible on this transparent background
+        &:hover {
+          background: var(--bg-color);
+          color: var(--text-color);
+        }
 
         &.active {
           background: var(--main-color);
@@ -213,6 +223,15 @@
 
         .userInfo {
           flex-grow: 1;
+        }
+
+        // same look as the region/section rank stats next to it
+        .rank {
+          text-align: right;
+          .title {
+            font-size: 0.75em;
+            color: var(--sub-color);
+          }
         }
 
         .stat {
@@ -559,10 +578,11 @@
       background: var(--sub-alt-color);
       height: max-content;
       border-radius: var(--roundness);
-      padding: 1rem;
+      padding: 0.75rem;
       button {
         justify-content: start;
         padding-left: 0.75em;
+        padding-right: 1em;
       }
       .divider {
         background: var(--bg-color);

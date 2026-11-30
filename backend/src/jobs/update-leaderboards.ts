@@ -64,6 +64,8 @@ async function updateLeaderboards(): Promise<void> {
 
   await updateLeaderboardAndNotifyChanges("60");
   await updateLeaderboardAndNotifyChanges("15");
+  // no announcements for this one, only the time leaderboards are announced
+  await LeaderboardsDAL.update("words", "10", "english");
 }
 
 export default new CronJob(CRON_SCHEDULE, updateLeaderboards);

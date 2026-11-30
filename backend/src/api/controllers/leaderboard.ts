@@ -57,11 +57,10 @@ export async function getLeaderboard(
   });
   const rankSort = resolveRankSortOptions({ rankSortBy, rankSortDirection });
 
-  if (
-    mode !== "time" ||
-    (mode2 !== "15" && mode2 !== "60") ||
-    language !== "english"
-  ) {
+  const isAllTimeLeaderboard =
+    (mode === "time" && (mode2 === "15" || mode2 === "60")) ||
+    (mode === "words" && mode2 === "10");
+  if (!isAllTimeLeaderboard || language !== "english") {
     throw new MonkeyError(404, "There is no leaderboard for this mode");
   }
 
