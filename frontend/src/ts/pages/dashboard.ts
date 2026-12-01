@@ -7,7 +7,12 @@ import {
   Contest,
   ContestPrize,
   CreateContestRequest,
+  getMiniContestStatus,
+  MINI_CONTEST_DEFAULT_DURATION_MINUTES,
   MiniContest,
+  MiniContestSlugSchema,
+  type MiniContestStartMode,
+  type MiniContestStatus,
 } from "@monkeytype/schemas/contests";
 import { AdminUserListItem } from "@monkeytype/schemas/users";
 import {
@@ -45,6 +50,8 @@ import * as DashboardAnalytics from "../elements/dashboard-analytics";
 import * as DashboardFaq from "../elements/dashboard-faq";
 import * as DashboardAnnouncements from "../elements/dashboard-announcements";
 import * as DashboardBadges from "../elements/dashboard-badges";
+import * as DashboardSeo from "../elements/dashboard-seo";
+import * as DashboardAccess from "../states/dashboard-access";
 
 const DashboardSectionSchema = z.enum([
   "contests",
@@ -54,6 +61,7 @@ const DashboardSectionSchema = z.enum([
   "faq",
   "announcements",
   "badges",
+  "seo",
 ]);
 type DashboardSection = z.infer<typeof DashboardSectionSchema>;
 type ContestKind = ContestLeaderboardModal.ContestKind;
@@ -72,7 +80,19 @@ const DashboardUrlParamsSchema = z.object({
 function resolveSection(
   tab: z.infer<typeof DashboardUrlParamsSchema>["tab"],
 ): DashboardSection {
+  if (DashboardAccess.isMiniContestCreatorOnly()) return "mini-contests";
   return tab ?? "contests";
+}
+
+/** Mini-contest creators only get the mini-contests tab. */
+function updateSectionAccess(): void {
+  const creatorOnly = DashboardAccess.isMiniContestCreatorOnly();
+  pageElement.find(".sectionButtons button").each(function () {
+    $(this).toggleClass(
+      "hidden",
+      creatorOnly && $(this).attr("data-section") !== "mini-contests",
+    );
+  });
 }
 
 function parseAnalyticsLimit(value: string | undefined): number {
@@ -213,6 +233,87 @@ const removeUserAdminModal = new SimpleModal({
   },
 });
 
+const setMiniCreatorModal = new SimpleModal({
+  id: "setMiniContestCreator",
+  title: "Set as mini-contest creator",
+  buttonText: "set as mini-contest creator",
+  text: "Give this user full access to the mini-contests tab?",
+  beforeInitFn: (popup) => {
+    popup.text = `Give ${getUserDisplayName(popup.parameters[0] ?? "")} full access to the mini-contests tab? They won't see any other tab of the admin dashboard.`;
+  },
+  execFn: async (popup) => {
+    const uid = popup.parameters[0] as string;
+    const response = await Ape.users.setMiniContestCreator({ body: { uid } });
+
+    if (response.status !== 200) {
+      return {
+        status: -1,
+        message:
+          response.body.message ?? "Failed to set mini-contest creator role",
+      };
+    }
+
+    await fetchUsers();
+    return { status: 1, message: "Mini-contest creator role granted" };
+  },
+});
+
+const removeMiniCreatorModal = new SimpleModal({
+  id: "removeMiniContestCreator",
+  title: "Remove mini-contest creator",
+  buttonText: "remove",
+  text: "Remove mini-contest creator access from this user?",
+  beforeInitFn: (popup) => {
+    popup.text = `Remove mini-contest creator access from ${getUserDisplayName(popup.parameters[0] ?? "")}?`;
+  },
+  execFn: async (popup) => {
+    const uid = popup.parameters[0] as string;
+    const response = await Ape.users.removeMiniContestCreator({
+      body: { uid },
+    });
+
+    if (response.status !== 200) {
+      return {
+        status: -1,
+        message:
+          response.body.message ?? "Failed to remove mini-contest creator role",
+      };
+    }
+
+    await fetchUsers();
+    return { status: 1, message: "Mini-contest creator role removed" };
+  },
+});
+
+const startMiniContestModal = new SimpleModal({
+  id: "startMiniContest",
+  title: "Start mini-contest",
+  buttonText: "start",
+  text: "Start this mini-contest now?",
+  beforeInitFn: (popup) => {
+    const contest = findContest("miniContest", popup.parameters[0] ?? "");
+    const duration =
+      contest !== undefined && "slug" in contest
+        ? formatDuration(contest.durationMinutes)
+        : "";
+    popup.text = `Start ${contest?.title ?? "this mini-contest"} now? It runs for ${duration} and can't be stopped or restarted.`;
+  },
+  execFn: async (popup) => {
+    const contestId = popup.parameters[0] as string;
+    const response = await Ape.miniContests.start({ params: { contestId } });
+
+    if (response.status !== 200) {
+      return {
+        status: -1,
+        message: response.body.message ?? "Failed to start mini-contest",
+      };
+    }
+
+    await fetchContests("miniContest");
+    return { status: 1, message: "Mini-contest started" };
+  },
+});
+
 const contestFormState = {
   kind: "contest" as ContestKind,
   mode: "create" as ContestFormMode,
@@ -258,6 +359,56 @@ function formatUtcTimeInput(timestamp: number): string {
 
 function formatContestDate(timestamp: number): string {
   return `${format(new UTCDateMini(timestamp), "dd MMM yyyy, HH:mm")} UTC`;
+}
+
+/** Minutes as HH:MM, mini-contests made before durations existed have none. */
+function formatDuration(minutes: number | undefined): string {
+  if (minutes === undefined) return "the rest of the day";
+  return `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+}
+
+function formatMiniContestSchedule(contest: MiniContest): string {
+  const duration = `runs ${formatDuration(contest.durationMinutes)}`;
+  if (contest.startMode !== "manual") {
+    return `${formatContestDate(contest.date)} · ${duration}`;
+  }
+  const started =
+    contest.startedAt === undefined
+      ? "starts manually"
+      : `started ${formatContestDate(contest.startedAt)}`;
+  return `${format(new UTCDateMini(contest.date), "dd MMM yyyy")} · ${started} · ${duration}`;
+}
+
+const MINI_CONTEST_STATUS_LABELS: Record<MiniContestStatus, string> = {
+  waiting: "waiting to be started",
+  scheduled: "scheduled",
+  active: "live now",
+  ended: "ended",
+};
+
+function getMiniContestStatusRow(contest: Contest | MiniContest): string {
+  if (!("slug" in contest)) return "";
+  const status = getMiniContestStatus(contest);
+  return `<div class="contestStatus ${status}">${MINI_CONTEST_STATUS_LABELS[status]}</div>`;
+}
+
+function getStartMiniContestButton(contest: Contest | MiniContest): string {
+  if (
+    !("slug" in contest) ||
+    contest.startMode !== "manual" ||
+    contest.startedAt !== undefined
+  ) {
+    return "";
+  }
+  return `
+            <button
+              type="button"
+              class="textButton startMiniContestButton"
+              data-contest-id="${contest._id}"
+            >
+              <i class="fas fa-play"></i>
+              start
+            </button>`;
 }
 
 function getKindLabel(kind: ContestKind): string {
@@ -371,9 +522,14 @@ function renderContestsList(kind: ContestKind): void {
         <div class="contestCardHeader">
           <div class="contestMeta">
             <div class="contestTitle">${escapeHtml(contest.title)}</div>
-            <div class="contestDate">${formatContestDate(contest.date)}</div>
+            <div class="contestDate">${
+              "slug" in contest
+                ? formatMiniContestSchedule(contest)
+                : formatContestDate(contest.date)
+            }</div>
+            ${getMiniContestStatusRow(contest)}
           </div>
-          <div class="contestCardActions">
+          <div class="contestCardActions">${getStartMiniContestButton(contest)}
             <button
               type="button"
               class="textButton editContestButton"
@@ -547,12 +703,19 @@ function renderUsersList(): void {
         user.status !== undefined
           ? escapeHtml(user.status)
           : '<span class="emptyCell">—</span>';
+      const uidAttr = escapeHtml(user.uid);
       const setAdminAction = user.isAdmin
         ? ""
-        : `<button type="button" class="setAdminAction" data-uid="${escapeHtml(user.uid)}">set as admin</button>`;
+        : `<button type="button" class="setAdminAction" data-uid="${uidAttr}">set as admin</button>`;
       const removeAdminAction = user.isAdmin
-        ? `<button type="button" class="removeAdminAction" data-uid="${escapeHtml(user.uid)}">remove admin</button>`
+        ? `<button type="button" class="removeAdminAction" data-uid="${uidAttr}">remove admin</button>`
         : "";
+      // admins can already manage mini-contests
+      const miniCreatorAction = user.isAdmin
+        ? ""
+        : user.isMiniContestCreator
+          ? `<button type="button" class="removeMiniCreatorAction" data-uid="${uidAttr}">remove mini-contest creator</button>`
+          : `<button type="button" class="setMiniCreatorAction" data-uid="${uidAttr}">set as mini-contest creator</button>`;
 
       return `
         <tr>
@@ -561,7 +724,9 @@ function renderUsersList(): void {
             ${
               user.isAdmin
                 ? `<span class="adminBadge" title="Admin"><i class="fas fa-shield-alt"></i> admin</span>`
-                : ""
+                : user.isMiniContestCreator
+                  ? `<span class="adminBadge" title="Full access to the mini-contests tab only"><i class="fas fa-link"></i> mini-contest creator</span>`
+                  : ""
             }
           </td>
           <td>${region}</td>
@@ -581,6 +746,7 @@ function renderUsersList(): void {
               <div class="userActionsMenu hidden">
                 ${setAdminAction}
                 ${removeAdminAction}
+                ${miniCreatorAction}
               </div>
             </div>
           </td>
@@ -719,13 +885,16 @@ function updateContent(): void {
   pageElement
     .find(".badgesPanel")
     .toggleClass("hidden", state.section !== "badges");
+  pageElement.find(".seoPanel").toggleClass("hidden", state.section !== "seo");
 
   // these panels render themselves, see elements/dashboard-faq,
-  // elements/dashboard-announcements and elements/dashboard-badges
+  // elements/dashboard-announcements, elements/dashboard-badges and
+  // elements/dashboard-seo
   if (
     state.section === "faq" ||
     state.section === "announcements" ||
-    state.section === "badges"
+    state.section === "badges" ||
+    state.section === "seo"
   ) {
     return;
   }
@@ -948,6 +1117,80 @@ function readContestInfoField(
   return value.trim() === DEFAULT_CONTEST_INFO[variant].trim() ? "" : value;
 }
 
+function getStartMode(): MiniContestStartMode {
+  return getContestFormModal()
+    .find(".startModeOption.active")
+    .attr("data-value") === "manual"
+    ? "manual"
+    : "auto";
+}
+
+/** Mini-contests can start manually, then the time does not apply. */
+function setStartMode(mode: MiniContestStartMode): void {
+  const modal = getContestFormModal();
+  modal.find(".startModeOption").each(function () {
+    const selected = $(this).attr("data-value") === mode;
+    $(this)
+      .toggleClass("active", selected)
+      .attr("aria-checked", selected ? "true" : "false");
+  });
+  modal
+    .find(".startModeHint")
+    .text(
+      mode === "manual"
+        ? 'Starts when you press "start" on the dashboard.'
+        : "Starts on its own at the date and time below.",
+    );
+
+  const hideTime = contestFormState.kind === "miniContest" && mode === "manual";
+  modal.find(".contestTimeField").toggleClass("hidden", hideTime);
+  // a hidden required input would still block the submit
+  modal.find("input[name='time']").prop("disabled", hideTime);
+}
+
+function setDuration(minutes: number): void {
+  const modal = getContestFormModal();
+  modal.find("input[name='durationHours']").val(pad2(Math.floor(minutes / 60)));
+  modal.find("input[name='durationMinutes']").val(pad2(minutes % 60));
+}
+
+function readDuration(): number | null {
+  const modal = getContestFormModal();
+  const read = (name: string): number => {
+    const value = (modal.find(`input[name='${name}']`).val() as string).trim();
+    return value === "" ? 0 : Number(value);
+  };
+  const hours = read("durationHours");
+  const minutes = read("durationMinutes");
+  if (
+    !Number.isInteger(hours) ||
+    !Number.isInteger(minutes) ||
+    hours < 0 ||
+    hours > 99 ||
+    minutes < 0 ||
+    minutes > 59
+  ) {
+    return null;
+  }
+  const total = hours * 60 + minutes;
+  return total > 0 ? total : null;
+}
+
+/** Fields that only mini-contests have, and the time hint for each kind. */
+function updateKindFields(): void {
+  const modal = getContestFormModal();
+  const isMini = contestFormState.kind === "miniContest";
+  modal.find(".miniContestOnly").toggleClass("hidden", !isMini);
+  modal.find(".slugPrefix").text(`${location.origin}/mini-contest/`);
+  modal
+    .find(".contestTimeHint")
+    .text(
+      isMini
+        ? "It starts at this time and runs for the duration below."
+        : "The contest starts at this time and ends at 23:59:59 UTC that day.",
+    );
+}
+
 function resetContestForm(): void {
   const form = contestFormModal.getModal();
   if (form instanceof HTMLFormElement) {
@@ -958,10 +1201,13 @@ function resetContestForm(): void {
   prizeList.empty();
   prizeList.append(createPrizeRow());
   fillContestInfoFields();
+  updateKindFields();
+  setStartMode("auto");
+  setDuration(MINI_CONTEST_DEFAULT_DURATION_MINUTES);
   modal.find(".formError").addClass("hidden").text("");
 }
 
-function populateContestForm(contest: Contest): void {
+function populateContestForm(contest: Contest | MiniContest): void {
   const form = contestFormModal.getModal();
   if (form instanceof HTMLFormElement) {
     form.reset();
@@ -978,6 +1224,17 @@ function populateContestForm(contest: Contest): void {
     prizeList.append(createPrizeRow(prize));
   }
   fillContestInfoFields(contest);
+
+  updateKindFields();
+  if ("slug" in contest) {
+    modal.find("input[name='slug']").val(contest.slug);
+    setStartMode(contest.startMode ?? "auto");
+    setDuration(
+      contest.durationMinutes ?? MINI_CONTEST_DEFAULT_DURATION_MINUTES,
+    );
+  } else {
+    setStartMode("auto");
+  }
 
   modal.find(".formError").addClass("hidden").text("");
 }
@@ -1055,6 +1312,17 @@ const contestFormModal = new AnimatedModal({
       $(modalEl).find(".prizeList").append(createPrizeRow());
     });
 
+    $(modalEl).on("click", ".startModeOption", function () {
+      setStartMode($(this).attr("data-value") === "manual" ? "manual" : "auto");
+    });
+
+    // slugs are lowercase, so typing in capitals still works
+    $(modalEl).on("input", "input[name='slug']", function () {
+      const input = this as HTMLInputElement;
+      const lower = input.value.toLowerCase().replace(/\s+/g, "-");
+      if (lower !== input.value) input.value = lower;
+    });
+
     $(modalEl).on("click", ".resetContestInfoButton", function () {
       const field = $(this).closest(".contestInfoField");
       const variants = getContestInfoVariants(contestFormState.kind);
@@ -1128,7 +1396,13 @@ async function submitContestForm(event: {
   const modal = getContestFormModal();
   const title = (modal.find("input[name='title']").val() as string).trim();
   const dateValue = modal.find("input[name='date']").val() as string;
-  const timeValue = modal.find("input[name='time']").val() as string;
+  const isMini = contestFormState.kind === "miniContest";
+  const startMode = isMini ? getStartMode() : "auto";
+  // a manual start has no time, the date only says which day it is for
+  const timeValue =
+    startMode === "manual"
+      ? "00:00"
+      : (modal.find("input[name='time']").val() as string);
   const date = parseUtcDateTime(dateValue, timeValue);
   const prizes = readPrizesFromForm();
   const errorEl = modal.find(".formError");
@@ -1148,6 +1422,25 @@ async function submitContestForm(event: {
     return;
   }
 
+  const slugValue = (modal.find("input[name='slug']").val() as string).trim();
+  const slug = MiniContestSlugSchema.safeParse(slugValue);
+  if (isMini && slugValue !== "" && !slug.success) {
+    errorEl
+      .removeClass("hidden")
+      .text(
+        "URL slug can only have lowercase letters, numbers and single dashes",
+      );
+    return;
+  }
+
+  const durationMinutes = readDuration();
+  if (isMini && durationMinutes === null) {
+    errorEl
+      .removeClass("hidden")
+      .text("Duration must be between 00:01 and 99:59");
+    return;
+  }
+
   errorEl.addClass("hidden").text("");
   modal.find(".contestFormSubmitButton").prop("disabled", true);
 
@@ -1160,11 +1453,27 @@ async function submitContestForm(event: {
     activeInfo: readContestInfoField("activeInfo", variants.active),
   };
   const { kind, mode, contestId } = contestFormState;
-  const api = Ape[kind === "miniContest" ? "miniContests" : "contests"];
-  const response =
-    mode === "edit" && contestId !== undefined
-      ? await api.update({ params: { contestId }, body })
-      : await api.create({ body });
+  const isEdit = mode === "edit" && contestId !== undefined;
+  let response;
+  if (isMini) {
+    const miniBody = {
+      ...body,
+      // left empty, a new one gets a random slug and an edit keeps its own
+      slug: slug.success ? slug.data : undefined,
+      startMode,
+      durationMinutes: durationMinutes ?? MINI_CONTEST_DEFAULT_DURATION_MINUTES,
+    };
+    response = isEdit
+      ? await Ape.miniContests.update({
+          params: { contestId },
+          body: miniBody,
+        })
+      : await Ape.miniContests.create({ body: miniBody });
+  } else {
+    response = isEdit
+      ? await Ape.contests.update({ params: { contestId }, body })
+      : await Ape.contests.create({ body });
+  }
 
   modal.find(".contestFormSubmitButton").prop("disabled", false);
 
@@ -1289,6 +1598,12 @@ async function submitDeleteContest(event: {
 pageElement.on("click", ".sectionButtons button", function () {
   const section = $(this).attr("data-section") as DashboardSection | undefined;
   if (section === undefined || state.section === section) return;
+  if (
+    DashboardAccess.isMiniContestCreatorOnly() &&
+    section !== "mini-contests"
+  ) {
+    return;
+  }
   state.section = section;
   updateSectionButtons();
   updateDashboardUrlParams();
@@ -1315,6 +1630,9 @@ pageElement.on("click", ".sectionButtons button", function () {
   }
   if (section === "badges") {
     void DashboardBadges.load();
+  }
+  if (section === "seo") {
+    void DashboardSeo.load();
   }
 });
 
@@ -1395,6 +1713,20 @@ pageElement.on("click", ".removeAdminAction", function () {
   removeUserAdminModal.show([uid], {});
 });
 
+pageElement.on("click", ".setMiniCreatorAction", function () {
+  const uid = $(this).attr("data-uid");
+  if (uid === undefined) return;
+  closeUserActionsMenus();
+  setMiniCreatorModal.show([uid], {});
+});
+
+pageElement.on("click", ".removeMiniCreatorAction", function () {
+  const uid = $(this).attr("data-uid");
+  if (uid === undefined) return;
+  closeUserActionsMenus();
+  removeMiniCreatorModal.show([uid], {});
+});
+
 pageElement.on("click", ".createContestButton", function () {
   openCreateContestModal(getKindOfElement(this));
 });
@@ -1403,6 +1735,12 @@ pageElement.on("click", ".editContestButton", function () {
   const contestId = $(this).attr("data-contest-id");
   if (contestId === undefined) return;
   openEditContestModal(getKindOfElement(this), contestId);
+});
+
+pageElement.on("click", ".startMiniContestButton", function () {
+  const contestId = $(this).attr("data-contest-id");
+  if (contestId === undefined) return;
+  startMiniContestModal.show([contestId], {});
 });
 
 pageElement.on("click", ".deleteContestButton", function () {
@@ -1536,6 +1874,7 @@ export const page = new PageWithUrlParams({
     Skeleton.append("pageDashboard", "main");
     applyAnalyticsUrlParams(options.urlParams);
     state.section = resolveSection(options.urlParams?.tab);
+    updateSectionAccess();
     updateSectionButtons();
     updateDashboardUrlParams();
     updateContent();
@@ -1563,6 +1902,11 @@ export const page = new PageWithUrlParams({
 
     if (state.section === "badges") {
       await DashboardBadges.load();
+      return;
+    }
+
+    if (state.section === "seo") {
+      await DashboardSeo.load();
       return;
     }
 

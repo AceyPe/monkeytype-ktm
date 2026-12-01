@@ -3,6 +3,7 @@ import * as MonkeyPower from "./elements/monkey-power";
 import * as MerchBanner from "./elements/merch-banner";
 import * as ContestBanner from "./elements/contest-banner";
 import * as ContestUpcomingBar from "./elements/contest-upcoming-bar";
+import * as SeoController from "./controllers/seo-controller";
 import * as ConnectionState from "./states/connection";
 // import * as AccountButton from "./elements/account-button";
 //@ts-expect-error no types for this package
@@ -22,6 +23,7 @@ $(async (): Promise<void> => {
   MerchBanner.showIfNotClosedBefore();
   void ContestBanner.showIfContestToday();
   void ContestUpcomingBar.show();
+  void SeoController.load();
 
   for (const fb of getActiveFunboxesWithFunction("applyGlobalCSS")) {
     fb.functions.applyGlobalCSS();

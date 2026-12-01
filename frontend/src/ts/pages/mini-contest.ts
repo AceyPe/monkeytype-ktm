@@ -1,4 +1,7 @@
-import type { MiniContest } from "@monkeytype/schemas/contests";
+import {
+  getMiniContestEndMs,
+  type MiniContest,
+} from "@monkeytype/schemas/contests";
 import Page from "./page";
 import { blurInputElement } from "../input/input-element";
 import * as ActiveMiniContest from "../contest/active-mini-contest";
@@ -18,6 +21,11 @@ export const page = new Page<MiniContest>({
       throw new Error("Mini-contest data is missing");
     }
     ActiveMiniContest.set(options.data);
-    await ContestPage.enter(options.data, `${options.data.title} ends in`);
+    await ContestPage.enter(
+      options.data,
+      `${options.data.title} ends in`,
+      // the route only opens this page once it has started
+      getMiniContestEndMs(options.data) ?? Date.now(),
+    );
   },
 });

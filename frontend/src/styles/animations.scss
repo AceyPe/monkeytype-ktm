@@ -122,21 +122,14 @@
   }
 }
 
-@keyframes marathonFadeBlink {
+// a soft glow around the practice page "Marathon started" button
+@keyframes marathonCalloutPulse {
   0%,
   100% {
-    opacity: 1;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--main-color) 55%, transparent);
   }
   50% {
-    opacity: 0.35;
-  }
-}
-
-.marathon-blink {
-  animation: marathonFadeBlink 2000ms ease-in-out infinite;
-
-  &:hover {
-    animation-play-state: paused;
-    opacity: 1;
+    box-shadow: 0 0 0 0.6rem
+      color-mix(in srgb, var(--main-color) 0%, transparent);
   }
 }

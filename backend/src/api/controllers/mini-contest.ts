@@ -16,10 +16,11 @@ import {
   MiniContestSlugParams,
 } from "@monkeytype/contracts/mini-contests";
 import {
-  CreateContestRequest,
-  UpdateContestRequest,
+  CreateMiniContestRequest,
+  UpdateMiniContestRequest,
 } from "@monkeytype/schemas/contests";
 import * as MiniContestDAL from "../../dal/mini-contest";
+import { canManageMiniContests } from "../../dal/admin-uids";
 import { MonkeyResponse } from "../../utils/monkey-response";
 import { omit, replaceObjectId, replaceObjectIds } from "../../utils/misc";
 import { MonkeyRequest } from "../types";
@@ -40,7 +41,13 @@ export async function getPublicMiniContests(
   _req: MonkeyRequest,
 ): Promise<GetPublicMiniContestsResponse> {
   const data = (await MiniContestDAL.getPublicMiniContests()).map((contest) =>
-    omit(replaceObjectId(contest), ["slug"]),
+    // public listings must not reveal the link, the rest is only for running it
+    omit(replaceObjectId(contest), [
+      "slug",
+      "startMode",
+      "durationMinutes",
+      "startedAt",
+    ]),
   );
   return new MonkeyResponse("Public mini-contests retrieved", data);
 }
@@ -53,17 +60,24 @@ export async function getMiniContestBySlug(
 }
 
 export async function createMiniContest(
-  req: MonkeyRequest<undefined, CreateContestRequest>,
+  req: MonkeyRequest<undefined, CreateMiniContestRequest>,
 ): Promise<CreateMiniContestResponse> {
   const data = await MiniContestDAL.createMiniContest(req.body);
   return new MonkeyResponse("Mini-contest created", data);
 }
 
 export async function updateMiniContest(
-  req: MonkeyRequest<undefined, UpdateContestRequest, UpdateContestParams>,
+  req: MonkeyRequest<undefined, UpdateMiniContestRequest, UpdateContestParams>,
 ): Promise<MonkeyResponse> {
   await MiniContestDAL.updateMiniContest(req.params.contestId, req.body);
   return new MonkeyResponse("Mini-contest updated", null);
+}
+
+export async function startMiniContest(
+  req: MonkeyRequest<undefined, undefined, UpdateContestParams>,
+): Promise<MonkeyResponse> {
+  await MiniContestDAL.startMiniContest(req.params.contestId);
+  return new MonkeyResponse("Mini-contest started", null);
 }
 
 export async function setMiniContestLeaderboardPublic(
@@ -119,5 +133,5 @@ export async function getMiniContestLeaderboard(
   >,
 ): Promise<GetContestLeaderboardResponse> {
   const contest = await MiniContestDAL.requireMiniContest(req.params.contestId);
-  return await getLeaderboardForContest(req, contest);
+  return await getLeaderboardForContest(req, contest, canManageMiniContests);
 }

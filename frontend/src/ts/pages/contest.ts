@@ -3,6 +3,7 @@ import { blurInputElement } from "../input/input-element";
 import * as Notifications from "../elements/notifications";
 import * as ContestPage from "../contest/contest-page";
 import { getTodaysContest } from "../utils/contest-today";
+import { getContestEndMs } from "../utils/contest-marathon";
 import * as NavigationEvent from "../observables/navigation-event";
 
 export const page = new Page({
@@ -24,6 +25,10 @@ export const page = new Page({
       return;
     }
 
-    await ContestPage.enter(todaysContest, "Marathon ends in");
+    await ContestPage.enter(
+      todaysContest,
+      "Marathon ends in",
+      getContestEndMs(todaysContest.date),
+    );
   },
 });

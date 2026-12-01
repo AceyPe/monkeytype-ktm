@@ -1,0 +1,24 @@
+{
+  "name": "@monkeytype/seo-worker",
+  "private": true,
+  "scripts": {
+    "test": "vitest run",
+    "ts-check": "tsc --noEmit",
+    "eslint": "eslint \"./src/**/*.ts\"",
+    "oxlint": "oxlint .",
+    "lint": "npm run oxlint && npm run eslint",
+    "deploy": "npx wrangler@4.20.0 deploy"
+  },
+  "dependencies": {
+    "@monkeytype/schemas": "workspace:*",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "@monkeytype/eslint-config": "workspace:*",
+    "@monkeytype/typescript-config": "workspace:*",
+    "eslint": "8.57.1",
+    "oxlint": "1.29.0",
+    "typescript": "5.9.3",
+    "vitest": "4.0.8"
+  }
+}

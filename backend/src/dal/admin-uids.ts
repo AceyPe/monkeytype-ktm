@@ -1,6 +1,9 @@
 import { Collection, WithId } from "mongodb";
 import * as db from "../init/db";
-import { ADMIN_ROLE } from "@monkeytype/schemas/users";
+import {
+  ADMIN_ROLE,
+  MINI_CONTEST_CREATOR_ROLE,
+} from "@monkeytype/schemas/users";
 import { getPartialUser } from "./user";
 
 export const getCollection = (): Collection<WithId<{ uid: string }>> =>
@@ -18,12 +21,26 @@ export async function removeLegacyAdmin(uid: string): Promise<void> {
   await getCollection().deleteOne({ uid });
 }
 
-export async function isAdmin(uid: string): Promise<boolean> {
+export type DashboardRole = "admin" | "miniContestCreator" | null;
+
+/** Which part of the admin dashboard a user can use, if any. */
+export async function getDashboardRole(uid: string): Promise<DashboardRole> {
   const legacyAdmin = await getCollection().findOne({ uid });
   if (legacyAdmin !== null) {
-    return true;
+    return "admin";
   }
 
   const user = await getPartialUser(uid, "check admin role", ["role"]);
-  return user.role === ADMIN_ROLE;
+  if (user.role === ADMIN_ROLE) return "admin";
+  if (user.role === MINI_CONTEST_CREATOR_ROLE) return "miniContestCreator";
+  return null;
+}
+
+export async function isAdmin(uid: string): Promise<boolean> {
+  return (await getDashboardRole(uid)) === "admin";
+}
+
+/** Admins and mini-contest creators. */
+export async function canManageMiniContests(uid: string): Promise<boolean> {
+  return (await getDashboardRole(uid)) !== null;
 }

@@ -74,7 +74,12 @@ export const UserStreakSchema = z
 export type UserStreak = z.infer<typeof UserStreakSchema>;
 
 export const ADMIN_ROLE = 1 as const;
-export const UserRoleSchema = z.literal(ADMIN_ROLE);
+/** Full access to the mini-contests tab of the admin dashboard, nothing else. */
+export const MINI_CONTEST_CREATOR_ROLE = 2 as const;
+export const UserRoleSchema = z.union([
+  z.literal(ADMIN_ROLE),
+  z.literal(MINI_CONTEST_CREATOR_ROLE),
+]);
 export type UserRole = z.infer<typeof UserRoleSchema>;
 
 export const UserTagSchema = z
@@ -283,6 +288,7 @@ export const AdminUserListItemSchema = z
     grade: z.string().optional(),
     status: z.string().optional(),
     isAdmin: z.boolean(),
+    isMiniContestCreator: z.boolean(),
   })
   .strict();
 export type AdminUserListItem = z.infer<typeof AdminUserListItemSchema>;

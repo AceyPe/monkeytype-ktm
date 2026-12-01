@@ -64,8 +64,8 @@ ${PRIZES}`,
   mini: `Welcome to the mini-contest, {name}!
 
 # Contest Timeframe
-- The mini-contest has started, and you are given until the end of the day to reach your highest score.
-- It ends {end}, which is in {countdown}.
+- The mini-contest has started {start}.
+- It ends {end}, which is in {countdown}. Reach your highest score before then.
 - You can take an unlimited number of runs, and only your highest score will be taken.
 
 ${RANKING}

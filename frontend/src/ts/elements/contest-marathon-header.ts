@@ -1,14 +1,11 @@
-import type { Contest } from "@monkeytype/schemas/contests";
+import type { Contest, MiniContest } from "@monkeytype/schemas/contests";
 import {
   getAccountClaimsFromStoredToken,
   getAccountDisplayName,
   getAuthenticatedUser,
 } from "../firebase";
 import { getSnapshot } from "../db";
-import {
-  formatMarathonCountdown,
-  getContestRemainingMs,
-} from "../utils/contest-marathon";
+import { formatMarathonCountdown } from "../utils/contest-marathon";
 import * as ContestMoreInfoModal from "../modals/contest-more-info";
 
 const topSectionElement = $("#testTopSection");
@@ -17,7 +14,8 @@ const contestHeaderElement = $("#contestModeHeader");
 const countdownElement = contestHeaderElement.find(".contestMarathonCountdown");
 
 let countdownIntervalId: number | undefined;
-let activeContest: Contest | null = null;
+let activeContest: Contest | MiniContest | null = null;
+let activeEndMs = 0;
 
 function clearCountdownInterval(): void {
   if (countdownIntervalId !== undefined) {
@@ -29,7 +27,7 @@ function clearCountdownInterval(): void {
 function updateCountdownDisplay(): void {
   if (activeContest === null) return;
 
-  const remainingMs = getContestRemainingMs(activeContest.date);
+  const remainingMs = Math.max(0, activeEndMs - Date.now());
   const formatted = formatMarathonCountdown(remainingMs);
   countdownElement.text(formatted);
 }
@@ -64,8 +62,13 @@ function bindMoreInfoButton(): void {
     });
 }
 
-export function show(contest: Contest, countdownTitle: string): void {
+export function show(
+  contest: Contest | MiniContest,
+  countdownTitle: string,
+  endMs: number,
+): void {
   activeContest = contest;
+  activeEndMs = endMs;
   topSectionElement.removeClass("hidden");
   practiceHeaderElement.addClass("hidden");
   contestHeaderElement.removeClass("hidden");

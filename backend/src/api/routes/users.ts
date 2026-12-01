@@ -35,6 +35,14 @@ export default s.router(usersContract, {
   removeAdmin: {
     handler: async (r) => callController(UserController.removeUserAdmin)(r),
   },
+  setMiniContestCreator: {
+    handler: async (r) =>
+      callController(UserController.setUserMiniContestCreator)(r),
+  },
+  removeMiniContestCreator: {
+    handler: async (r) =>
+      callController(UserController.removeUserMiniContestCreator)(r),
+  },
   create: {
     handler: async (r) => callController(UserController.createNewUser)(r),
   },

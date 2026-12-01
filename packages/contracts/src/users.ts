@@ -48,6 +48,7 @@ export type GetUserResponse = z.infer<typeof GetUserResponseSchema>;
 export const GetAdminStatusResponseSchema = responseWithData(
   z.object({
     isAdmin: z.boolean(),
+    isMiniContestCreator: z.boolean(),
   }),
 );
 export type GetAdminStatusResponse = z.infer<
@@ -471,6 +472,36 @@ export const usersContract = c.router(
       description: "Revoke admin access from a user.",
       method: "POST",
       path: "/admin/remove",
+      body: RemoveUserAdminRequestSchema.strict(),
+      responses: {
+        200: MonkeyResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+        requirePermission: "admin",
+      }),
+    },
+    setMiniContestCreator: {
+      summary: "set user mini-contest creator",
+      description:
+        "Give a user full access to the mini-contests tab of the admin dashboard.",
+      method: "POST",
+      path: "/mini-contest-creator/set",
+      body: SetUserAdminRequestSchema.strict(),
+      responses: {
+        200: MonkeyResponseSchema,
+        409: MonkeyClientError.describe("User is an admin"),
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+        requirePermission: "admin",
+      }),
+    },
+    removeMiniContestCreator: {
+      summary: "remove user mini-contest creator",
+      description: "Take mini-contest creator access away from a user.",
+      method: "POST",
+      path: "/mini-contest-creator/remove",
       body: RemoveUserAdminRequestSchema.strict(),
       responses: {
         200: MonkeyResponseSchema,

@@ -27,6 +27,7 @@ import {
   CountByYearAndDay,
   Friend,
   ADMIN_ROLE,
+  MINI_CONTEST_CREATOR_ROLE,
   AdminUserListItem,
 } from "@monkeytype/schemas/users";
 import { Mode, Mode2, PersonalBest } from "@monkeytype/schemas/shared";
@@ -277,6 +278,35 @@ export async function removeAdminRoleByUid(uid: string): Promise<boolean> {
   return result.matchedCount > 0;
 }
 
+/** Admins keep their role, they already have access to mini-contests. */
+export async function setMiniContestCreatorRoleByUid(
+  uid: string,
+): Promise<"updated" | "notFound" | "isAdmin"> {
+  const user = await getUsersCollection().findOne(
+    { uid },
+    { projection: { role: 1 } },
+  );
+  if (user === null) return "notFound";
+  if (user.role === ADMIN_ROLE) return "isAdmin";
+  await getUsersCollection().updateOne(
+    { uid },
+    { $set: { role: MINI_CONTEST_CREATOR_ROLE } },
+  );
+  return "updated";
+}
+
+/** Only takes the creator role away, an admin stays an admin. */
+export async function removeMiniContestCreatorRoleByUid(
+  uid: string,
+): Promise<boolean> {
+  const result = await getUsersCollection().updateOne(
+    { uid, role: MINI_CONTEST_CREATOR_ROLE },
+    { $unset: { role: "" } },
+  );
+  if (result.matchedCount > 0) return true;
+  return (await getUsersCollection().countDocuments({ uid })) > 0;
+}
+
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -349,6 +379,8 @@ export async function getAllUsersForAdmin(
     grade: user.grade,
     status: user.status,
     isAdmin: user.role === ADMIN_ROLE || legacyAdminUids.has(user.uid),
+    isMiniContestCreator:
+      user.role === MINI_CONTEST_CREATOR_ROLE && !legacyAdminUids.has(user.uid),
   }));
 }
 

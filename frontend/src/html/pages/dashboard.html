@@ -30,6 +30,10 @@
           <i class="fas fa-award"></i>
           badges
         </button>
+        <button data-section="seo">
+          <i class="fas fa-search"></i>
+          SEO
+        </button>
       </div>
     </div>
     <div class="mainContent">
@@ -106,6 +110,57 @@
             <i class="fas fa-plus"></i>
             add question
           </button>
+        </div>
+      </div>
+      <div class="sectionPanel seoPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">SEO</div>
+          </div>
+          <div class="seoToolbar">
+            <span class="seoUnsaved hidden">unsaved changes</span>
+            <button type="button" class="textButton seoDiscardButton" disabled>
+              <i class="fas fa-undo"></i>
+              discard
+            </button>
+            <button type="button" class="seoSaveButton" disabled>
+              <i class="fas fa-save"></i>
+              save
+            </button>
+          </div>
+        </div>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="seoBody hidden">
+          <p class="seoHint">
+            The browser tab title and the description search engines and link
+            previews show for each page. Aim for titles under 60 characters and
+            descriptions under 160, longer ones get cut off in search results.
+            Changes are only published when you press save.
+          </p>
+          <div class="seoCard seoKeywordsCard">
+            <div class="seoCardHeader">
+              <div class="seoPageName">Keywords</div>
+              <button type="button" class="textButton seoResetKeywords">
+                <i class="fas fa-undo"></i>
+                reset to default
+              </button>
+            </div>
+            <label>
+              <span>shared by every page, separated by commas</span>
+              <textarea
+                class="seoKeywords"
+                maxlength="2000"
+                rows="3"
+              ></textarea>
+            </label>
+          </div>
+          <div class="seoList"></div>
         </div>
       </div>
       <div class="sectionPanel announcementsPanel hidden">

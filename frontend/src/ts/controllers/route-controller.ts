@@ -1,4 +1,5 @@
 import * as PageController from "./page-controller";
+import * as DashboardAccess from "../states/dashboard-access";
 import * as TestUI from "../test/test-ui";
 import * as PageTransition from "../states/page-transition";
 import {
@@ -16,8 +17,10 @@ import { checkIfGetParameterExists } from "../utils/misc";
 import Ape from "../ape";
 import * as ActivePage from "../states/active-page";
 import * as PostLoginRedirect from "../utils/post-login-redirect";
-import { MiniContestSlugSchema } from "@monkeytype/schemas/contests";
-import { isContestDateToday } from "../utils/contest-today";
+import {
+  getMiniContestStatus,
+  MiniContestSlugSchema,
+} from "@monkeytype/schemas/contests";
 
 //source: https://www.youtube.com/watch?v=OstALBk-jTc
 // https://www.youtube.com/watch?v=OstALBk-jTc
@@ -138,13 +141,14 @@ const routes: Route[] = [
       }
 
       const contest = response.body.data;
-      const hasStarted = contest.date <= Date.now();
-      if (hasStarted && !isContestDateToday(contest.date)) {
+      const status = getMiniContestStatus(contest);
+      if (status === "ended") {
         await leaveWithError("This mini-contest has ended");
         return;
       }
 
-      const pageName = hasStarted ? "miniContest" : "miniContestUpcoming";
+      const pageName =
+        status === "active" ? "miniContest" : "miniContestUpcoming";
       await PageController.change(pageName, {
         ...options,
         // moving from one mini-contest to another keeps the same page active
@@ -295,14 +299,20 @@ const routes: Route[] = [
       }
 
       const adminStatus = await Ape.users.getAdminStatus();
-      if (
-        adminStatus.status !== 200 ||
-        adminStatus.body.data.isAdmin !== true
-      ) {
+      const access =
+        adminStatus.status !== 200
+          ? null
+          : adminStatus.body.data.isAdmin
+            ? "admin"
+            : adminStatus.body.data.isMiniContestCreator
+              ? "miniContestCreator"
+              : null;
+      if (access === null) {
         Notifications.add("Admin access required", -1);
         await navigate("/", options);
         return;
       }
+      DashboardAccess.set(access);
 
       await PageController.change("dashboard", options);
     },

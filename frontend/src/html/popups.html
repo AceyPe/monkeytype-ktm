@@ -1329,17 +1329,92 @@
       <span class="label">Title</span>
       <input type="text" name="title" placeholder="Contest title" required />
     </label>
+    <label class="field miniContestOnly">
+      <span class="label">URL Slug</span>
+      <div class="slugInput">
+        <span class="slugPrefix"></span>
+        <input
+          type="text"
+          name="slug"
+          maxlength="64"
+          placeholder="e.g. ieee-day-2027"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+      <span class="hint">
+        Lowercase letters, numbers and dashes. Leave it empty for a random one.
+        Changing it breaks links that were already shared.
+      </span>
+    </label>
+    <div class="field miniContestOnly">
+      <span class="label">Starts</span>
+      <div class="startModeToggle" role="radiogroup" aria-label="Starts">
+        <button
+          type="button"
+          class="startModeOption active"
+          data-value="auto"
+          role="radio"
+          aria-checked="true"
+        >
+          Automatically
+        </button>
+        <button
+          type="button"
+          class="startModeOption"
+          data-value="manual"
+          role="radio"
+          aria-checked="false"
+        >
+          Manually
+        </button>
+      </div>
+      <span class="hint startModeHint">
+        Starts on its own at the date and time below.
+      </span>
+    </div>
     <label class="field">
       <span class="label">Date</span>
       <input type="date" name="date" required />
     </label>
-    <label class="field">
+    <label class="field contestTimeField">
       <span class="label">Time (UTC)</span>
       <input type="time" name="time" value="00:00" required />
-      <span class="hint">
+      <span class="hint contestTimeHint">
         The contest starts at this time and ends at 23:59:59 UTC that day.
       </span>
     </label>
+    <div class="field miniContestOnly">
+      <span class="label">Duration</span>
+      <div class="durationInputs">
+        <label>
+          <input
+            type="number"
+            name="durationHours"
+            min="0"
+            max="99"
+            step="1"
+            value="00"
+            aria-label="Duration hours"
+          />
+          <span>HH</span>
+        </label>
+        <span class="durationSeparator">:</span>
+        <label>
+          <input
+            type="number"
+            name="durationMinutes"
+            min="0"
+            max="59"
+            step="1"
+            value="15"
+            aria-label="Duration minutes"
+          />
+          <span>MM</span>
+        </label>
+      </div>
+      <span class="hint">How long it runs once it starts.</span>
+    </div>
     <div class="field prizesField">
       <div class="labelRow">
         <span class="label">Prizes</span>

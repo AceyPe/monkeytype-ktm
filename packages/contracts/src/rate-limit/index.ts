@@ -175,6 +175,16 @@ export const limits = {
     max: 60,
   },
 
+  seoGet: {
+    window: "minute",
+    max: 60,
+  },
+
+  seoUpdate: {
+    window: "hour",
+    max: 60,
+  },
+
   badgesGet: {
     window: "minute",
     max: 60,

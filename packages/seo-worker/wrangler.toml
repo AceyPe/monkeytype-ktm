@@ -1,0 +1,13 @@
+# Puts each page's own SEO title and description into the HTML that
+# link-preview bots read. See README.md before deploying.
+name = "ktm-seo"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+
+# every page of the site, the worker only touches HTML responses
+routes = [
+  { pattern = "ieeektm.org/*", zone_name = "ieeektm.org" },
+]
+
+[vars]
+API_URL = "https://api.ieeektm.org"

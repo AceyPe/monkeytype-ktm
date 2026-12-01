@@ -25,6 +25,10 @@ export default s.router(miniContestsContract, {
     handler: async (r) =>
       callController(MiniContestController.updateMiniContest)(r),
   },
+  start: {
+    handler: async (r) =>
+      callController(MiniContestController.startMiniContest)(r),
+  },
   delete: {
     handler: async (r) =>
       callController(MiniContestController.deleteMiniContest)(r),

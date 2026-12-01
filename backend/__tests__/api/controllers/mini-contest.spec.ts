@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { MiniContestSlugSchema } from "@monkeytype/schemas/contests";
+import {
+  getMiniContestStatus,
+  MiniContestSlugSchema,
+} from "@monkeytype/schemas/contests";
+import { DEFAULT_SEO } from "@monkeytype/schemas/seo";
 import { setup } from "../../__testData__/controller-test";
 import * as Db from "../../../src/init/db";
 import * as AdminUidsDal from "../../../src/dal/admin-uids";
@@ -11,6 +15,8 @@ import * as UserDal from "../../../src/dal/user";
 import * as MiniContestDal from "../../../src/dal/mini-contest";
 
 const { mockApp, uid } = setup();
+// kept before the spies below replace it
+const realCreateMiniContest = MiniContestDal.createMiniContest;
 
 const slug = MiniContestDal.generateSlug();
 const today = new Date().setUTCHours(0, 0, 0, 0);
@@ -19,6 +25,7 @@ const body = {
   date: today,
   prizes: [{ fromPosition: 1, reward: "cup" }],
 };
+const miniBody = { ...body, startMode: "auto", durationMinutes: 15 };
 const contest: MiniContestDal.DBMiniContest = {
   ...body,
   _id: new ObjectId(),
@@ -67,6 +74,7 @@ const result = {
 
 describe("MiniContestController", () => {
   const isAdminMock = vi.spyOn(AdminUidsDal, "isAdmin");
+  const canManageMock = vi.spyOn(AdminUidsDal, "canManageMiniContests");
   const getAllMock = vi.spyOn(MiniContestDal, "getMiniContests");
   const getPublicMock = vi.spyOn(MiniContestDal, "getPublicMiniContests");
   const createMock = vi.spyOn(MiniContestDal, "createMiniContest");
@@ -79,6 +87,7 @@ describe("MiniContestController", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     isAdminMock.mockResolvedValue(true);
+    canManageMock.mockResolvedValue(true);
     getAllMock.mockResolvedValue([contest]);
     getPublicMock.mockResolvedValue([contest]);
     createMock.mockResolvedValue({ contestId: id, slug });
@@ -108,19 +117,164 @@ describe("MiniContestController", () => {
     const res = await mockApp
       .post("/mini-contests")
       .set("Authorization", `Bearer ${uid}`)
-      .send(body)
+      .send(miniBody)
       .expect(200);
     expect(res.body.data).toEqual({ contestId: id, slug });
-    expect(createMock).toHaveBeenCalledWith(body);
+    expect(createMock).toHaveBeenCalledWith(miniBody);
   });
 
-  it("does not accept a client provided slug", async () => {
+  it("accepts a picked slug", async () => {
     await mockApp
       .post("/mini-contests")
       .set("Authorization", `Bearer ${uid}`)
-      .send({ ...body, slug })
+      .send({ ...miniBody, slug: "ieee-day-2027" })
+      .expect(200);
+    expect(createMock).toHaveBeenCalledWith({
+      ...miniBody,
+      slug: "ieee-day-2027",
+    });
+  });
+
+  it.each(["Has-Caps", "two--dashes", "-edge", "spa ce", "a".repeat(65)])(
+    "rejects the slug %s",
+    async (badSlug) => {
+      await mockApp
+        .post("/mini-contests")
+        .set("Authorization", `Bearer ${uid}`)
+        .send({ ...miniBody, slug: badSlug })
+        .expect(422);
+      expect(createMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("requires a start mode and duration", async () => {
+    await mockApp
+      .post("/mini-contests")
+      .set("Authorization", `Bearer ${uid}`)
+      .send(body)
       .expect(422);
     expect(createMock).not.toHaveBeenCalled();
+  });
+
+  describe("slug is taken", () => {
+    const mockSlugOwner = (owner: object | null): void => {
+      vi.spyOn(Db, "collection").mockReturnValue({
+        createIndex: async () => "slug_1",
+        findOne: async () => owner,
+      } as never);
+    };
+
+    it("on create", async () => {
+      createMock.mockImplementation(realCreateMiniContest);
+      mockSlugOwner(contest);
+      const res = await mockApp
+        .post("/mini-contests")
+        .set("Authorization", `Bearer ${uid}`)
+        .send({ ...miniBody, slug })
+        .expect(409);
+      expect(res.body.message).toBe("Slug is taken. Pick another.");
+    });
+
+    it("on update", async () => {
+      mockSlugOwner(contest);
+      const res = await mockApp
+        .patch(`/mini-contests/${new ObjectId().toHexString()}`)
+        .set("Authorization", `Bearer ${uid}`)
+        .send({ ...miniBody, slug })
+        .expect(409);
+      expect(res.body.message).toBe("Slug is taken. Pick another.");
+    });
+  });
+
+  describe("start", () => {
+    const mockStored = (
+      stored: Partial<MiniContestDal.DBMiniContest>,
+      modifiedCount = 1,
+    ): ReturnType<typeof vi.fn> => {
+      const updateOne = vi.fn(async () => ({ matchedCount: 1, modifiedCount }));
+      vi.spyOn(Db, "collection").mockReturnValue({
+        findOne: async () => ({ ...contest, ...stored }),
+        updateOne,
+      } as never);
+      return updateOne;
+    };
+
+    it("starts a manual mini-contest now", async () => {
+      const updateOne = mockStored({ startMode: "manual" });
+      await mockApp
+        .post(`/mini-contests/${id}/start`)
+        .set("Authorization", `Bearer ${uid}`)
+        .expect(200);
+      expect(updateOne).toHaveBeenCalledWith(
+        { _id: contest._id, startedAt: { $exists: false } },
+        { $set: { startedAt: expect.any(Number) } },
+      );
+    });
+
+    it.each([
+      [
+        { startMode: "auto" as const },
+        "This mini-contest starts automatically",
+      ],
+      [
+        { startMode: "manual" as const, startedAt: 5 },
+        "This mini-contest has already been started",
+      ],
+    ])("refuses %o", async (stored, message) => {
+      mockStored(stored);
+      const res = await mockApp
+        .post(`/mini-contests/${id}/start`)
+        .set("Authorization", `Bearer ${uid}`)
+        .expect(409);
+      expect(res.body.message).toBe(message);
+    });
+
+    it("rejects non admins", async () => {
+      isAdminMock.mockResolvedValue(false);
+      canManageMock.mockResolvedValue(false);
+      await mockApp
+        .post(`/mini-contests/${id}/start`)
+        .set("Authorization", `Bearer ${uid}`)
+        .expect(403);
+    });
+  });
+
+  describe("status", () => {
+    const now = Date.UTC(2027, 0, 1, 12);
+    const minute = 60 * 1000;
+
+    it("runs an automatic one for its duration", () => {
+      const auto = {
+        date: now,
+        startMode: "auto",
+        durationMinutes: 15,
+      } as const;
+      expect(getMiniContestStatus(auto, now - 1)).toBe("scheduled");
+      expect(getMiniContestStatus(auto, now)).toBe("active");
+      expect(getMiniContestStatus(auto, now + 15 * minute - 1)).toBe("active");
+      expect(getMiniContestStatus(auto, now + 15 * minute)).toBe("ended");
+    });
+
+    it("waits for a manual one to be started", () => {
+      const manual = {
+        date: 0,
+        startMode: "manual",
+        durationMinutes: 15,
+      } as const;
+      expect(getMiniContestStatus(manual, now)).toBe("waiting");
+      const started = { ...manual, startedAt: now };
+      expect(getMiniContestStatus(started, now + minute)).toBe("active");
+      expect(getMiniContestStatus(started, now + 15 * minute)).toBe("ended");
+    });
+
+    it("runs an old one without a duration until the end of its day", () => {
+      expect(getMiniContestStatus({ date: now }, now + 11 * 60 * minute)).toBe(
+        "active",
+      );
+      expect(getMiniContestStatus({ date: now }, now + 12 * 60 * minute)).toBe(
+        "ended",
+      );
+    });
   });
 
   it.each([
@@ -131,12 +285,64 @@ describe("MiniContestController", () => {
     ["patch", `/mini-contests/${id}/leaderboard-public`],
   ] as const)("rejects non admins on %s %s", async (method, path) => {
     isAdminMock.mockResolvedValue(false);
+    canManageMock.mockResolvedValue(false);
     const req = mockApp[method](path).set("Authorization", `Bearer ${uid}`);
-    if (method === "post") req.send(body);
+    if (method === "post") req.send(miniBody);
     if (method === "patch") {
-      req.send(path.endsWith("public") ? { leaderboardPublic: true } : body);
+      req.send(
+        path.endsWith("public") ? { leaderboardPublic: true } : miniBody,
+      );
     }
     await req.expect(403);
+  });
+
+  describe("mini-contest creators", () => {
+    beforeEach(() => {
+      isAdminMock.mockResolvedValue(false);
+      canManageMock.mockResolvedValue(true);
+    });
+
+    it.each([
+      ["get", "/mini-contests"],
+      ["post", "/mini-contests"],
+      ["patch", `/mini-contests/${id}`],
+      ["delete", `/mini-contests/${id}`],
+      ["patch", `/mini-contests/${id}/leaderboard-public`],
+    ] as const)("can use %s %s", async (method, path) => {
+      vi.spyOn(MiniContestDal, "updateMiniContest").mockResolvedValue();
+      vi.spyOn(MiniContestDal, "deleteMiniContest").mockResolvedValue();
+      vi.spyOn(
+        MiniContestDal,
+        "setMiniContestLeaderboardPublic",
+      ).mockResolvedValue();
+      const req = mockApp[method](path).set("Authorization", `Bearer ${uid}`);
+      if (method === "post") req.send(miniBody);
+      if (method === "patch") {
+        req.send(
+          path.endsWith("public") ? { leaderboardPublic: true } : miniBody,
+        );
+      }
+      await req.expect(200);
+    });
+
+    it("sees private mini-contest leaderboards", async () => {
+      requireMock.mockResolvedValue({ ...contest, leaderboardPublic: false });
+      await mockApp
+        .get(`/mini-contests/${id}/leaderboard`)
+        .set("Authorization", `Bearer ${uid}`)
+        .query({ page: 0, pageSize: 50 })
+        .expect(200);
+    });
+
+    it.each([
+      ["post", "/contests", body],
+      ["get", "/users/list", undefined],
+      ["put", "/seo", DEFAULT_SEO],
+    ] as const)("cannot use %s %s", async (method, path, payload) => {
+      const req = mockApp[method](path).set("Authorization", `Bearer ${uid}`);
+      if (payload !== undefined) req.send(payload);
+      await req.expect(403);
+    });
   });
 
   it("does not reveal slugs publicly", async () => {

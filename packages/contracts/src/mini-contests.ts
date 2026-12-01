@@ -9,10 +9,10 @@ import {
 } from "./util/api";
 import {
   ContestSchema,
-  CreateContestRequestSchema,
+  CreateMiniContestRequestSchema,
   MiniContestSchema,
   MiniContestSlugSchema,
-  UpdateContestRequestSchema,
+  UpdateMiniContestRequestSchema,
 } from "@monkeytype/schemas/contests";
 import { AddContestResultRequestSchema } from "@monkeytype/schemas/contest-results";
 import { IdSchema } from "@monkeytype/schemas/util";
@@ -72,7 +72,7 @@ export const miniContestsContract = c.router(
       },
       metadata: meta({
         rateLimit: "contestsGet",
-        requirePermission: "admin",
+        requirePermission: "miniContestManager",
       }),
     },
     getPublic: {
@@ -106,16 +106,18 @@ export const miniContestsContract = c.router(
     },
     create: {
       summary: "create mini-contest",
-      description: "Create a new mini-contest with a randomly generated link.",
+      description:
+        "Create a new mini-contest, with a random link when no slug is given.",
       method: "POST",
       path: "",
-      body: CreateContestRequestSchema,
+      body: CreateMiniContestRequestSchema,
       responses: {
         200: CreateMiniContestResponseSchema,
+        409: MonkeyClientError.describe("Slug is taken"),
       },
       metadata: meta({
         rateLimit: "contestsAdd",
-        requirePermission: "admin",
+        requirePermission: "miniContestManager",
       }),
     },
     update: {
@@ -124,13 +126,30 @@ export const miniContestsContract = c.router(
       method: "PATCH",
       path: "/:contestId",
       pathParams: UpdateContestParamsSchema,
-      body: UpdateContestRequestSchema,
+      body: UpdateMiniContestRequestSchema,
       responses: {
         200: MonkeyResponseSchema,
+        409: MonkeyClientError.describe("Slug is taken"),
       },
       metadata: meta({
         rateLimit: "contestsEdit",
-        requirePermission: "admin",
+        requirePermission: "miniContestManager",
+      }),
+    },
+    start: {
+      summary: "start mini-contest",
+      description: "Start a mini-contest that is set to start manually.",
+      method: "POST",
+      path: "/:contestId/start",
+      pathParams: UpdateContestParamsSchema,
+      body: c.noBody(),
+      responses: {
+        200: MonkeyResponseSchema,
+        409: MonkeyClientError.describe("Cannot be started"),
+      },
+      metadata: meta({
+        rateLimit: "contestsEdit",
+        requirePermission: "miniContestManager",
       }),
     },
     delete: {
@@ -145,7 +164,7 @@ export const miniContestsContract = c.router(
       },
       metadata: meta({
         rateLimit: "contestsRemove",
-        requirePermission: "admin",
+        requirePermission: "miniContestManager",
       }),
     },
     setLeaderboardPublic: {
@@ -160,7 +179,7 @@ export const miniContestsContract = c.router(
       },
       metadata: meta({
         rateLimit: "contestsEdit",
-        requirePermission: "admin",
+        requirePermission: "miniContestManager",
       }),
     },
     addResult: {

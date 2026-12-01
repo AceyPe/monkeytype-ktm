@@ -57,15 +57,92 @@ export type CreateContestRequest = z.infer<typeof CreateContestRequestSchema>;
 export const UpdateContestRequestSchema = CreateContestRequestSchema;
 export type UpdateContestRequest = z.infer<typeof UpdateContestRequestSchema>;
 
+/** Length of the random slug used when none is picked. */
 export const MINI_CONTEST_SLUG_LENGTH = 26;
 export const MiniContestSlugSchema = z
   .string()
-  .length(MINI_CONTEST_SLUG_LENGTH)
-  .regex(/^[a-z0-9]+$/);
+  .min(1)
+  .max(64)
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    "Use lowercase letters, numbers and single dashes",
+  );
 export type MiniContestSlug = z.infer<typeof MiniContestSlugSchema>;
+
+/** "auto" starts at `date`, "manual" when an admin presses start. */
+export const MiniContestStartModeSchema = z.enum(["auto", "manual"]);
+export type MiniContestStartMode = z.infer<typeof MiniContestStartModeSchema>;
+
+export const MINI_CONTEST_DEFAULT_DURATION_MINUTES = 15;
+export const MiniContestDurationSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(99 * 60 + 59);
 
 /** Only reachable through its slug, never listed next to regular contests. */
 export const MiniContestSchema = ContestSchema.extend({
   slug: MiniContestSlugSchema,
+  // both missing on mini-contests made before they existed, those start
+  // automatically and run until the end of their UTC day
+  startMode: MiniContestStartModeSchema.optional(),
+  durationMinutes: MiniContestDurationSchema.optional(),
+  // when a manually started mini-contest was started
+  startedAt: z.number().int().nonnegative().optional(),
 }).strict();
 export type MiniContest = z.infer<typeof MiniContestSchema>;
+
+export const CreateMiniContestRequestSchema = CreateContestRequestSchema.extend(
+  {
+    // a random one is picked when left out
+    slug: MiniContestSlugSchema.optional(),
+    startMode: MiniContestStartModeSchema,
+    durationMinutes: MiniContestDurationSchema,
+  },
+).strict();
+export type CreateMiniContestRequest = z.infer<
+  typeof CreateMiniContestRequestSchema
+>;
+
+export const UpdateMiniContestRequestSchema = CreateMiniContestRequestSchema;
+export type UpdateMiniContestRequest = z.infer<
+  typeof UpdateMiniContestRequestSchema
+>;
+
+type MiniContestTiming = Pick<
+  MiniContest,
+  "date" | "startMode" | "durationMinutes" | "startedAt"
+>;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** When it starts, null while a manual mini-contest waits to be started. */
+export function getMiniContestStartMs(
+  contest: MiniContestTiming,
+): number | null {
+  if (contest.startMode === "manual") return contest.startedAt ?? null;
+  return contest.date;
+}
+
+/** When it ends, null while a manual mini-contest waits to be started. */
+export function getMiniContestEndMs(contest: MiniContestTiming): number | null {
+  const start = getMiniContestStartMs(contest);
+  if (start === null) return null;
+  if (contest.durationMinutes === undefined) {
+    return Math.floor(start / DAY_MS) * DAY_MS + DAY_MS - 1000;
+  }
+  return start + contest.durationMinutes * 60 * 1000;
+}
+
+export type MiniContestStatus = "waiting" | "scheduled" | "active" | "ended";
+
+export function getMiniContestStatus(
+  contest: MiniContestTiming,
+  now = Date.now(),
+): MiniContestStatus {
+  const start = getMiniContestStartMs(contest);
+  const end = getMiniContestEndMs(contest);
+  if (start === null || end === null) return "waiting";
+  if (now < start) return "scheduled";
+  return now < end ? "active" : "ended";
+}

@@ -115,14 +115,6 @@ export function isContestDateToday(contestDate: number): boolean {
   return getContestDayStart(contestDate) === getUtcTodayStart();
 }
 
-/** A contest runs from its start time until the end of that UTC day. */
-export function isContestActive(
-  contestDate: number,
-  now = Date.now(),
-): boolean {
-  return contestDate <= now && isContestDateToday(contestDate);
-}
-
 /** Today's contest once it has started, null before its start time. */
 export async function getTodaysContest(): Promise<DBContest | null> {
   const todayStart = getUtcTodayStart();

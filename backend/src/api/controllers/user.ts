@@ -872,9 +872,12 @@ export async function getAdminStatus(
   req: MonkeyRequest,
 ): Promise<GetAdminStatusResponse> {
   const { uid } = req.ctx.decodedToken;
-  const admin = await AdminUidsDal.isAdmin(uid);
+  const role = await AdminUidsDal.getDashboardRole(uid);
 
-  return new MonkeyResponse("Admin status retrieved", { isAdmin: admin });
+  return new MonkeyResponse("Admin status retrieved", {
+    isAdmin: role === "admin",
+    isMiniContestCreator: role === "miniContestCreator",
+  });
 }
 
 export async function listUsers(
@@ -915,6 +918,42 @@ export async function removeUserAdmin(
   void addImportantLog("admin_role_removed", {}, uid);
 
   return new MonkeyResponse("Admin role removed", null);
+}
+
+export async function setUserMiniContestCreator(
+  req: MonkeyRequest<undefined, SetUserAdminRequest>,
+): Promise<MonkeyResponse> {
+  const { uid } = req.body;
+  if (await AdminUidsDal.isAdmin(uid)) {
+    throw new MonkeyError(
+      409,
+      "Admins can already manage mini-contests, remove their admin role first",
+    );
+  }
+
+  const result = await UserDAL.setMiniContestCreatorRoleByUid(uid);
+  if (result === "notFound") {
+    throw new MonkeyError(404, "User not found");
+  }
+
+  void addImportantLog("mini_contest_creator_role_granted", {}, uid);
+
+  return new MonkeyResponse("User granted mini-contest creator role", null);
+}
+
+export async function removeUserMiniContestCreator(
+  req: MonkeyRequest<undefined, RemoveUserAdminRequest>,
+): Promise<MonkeyResponse> {
+  const { uid } = req.body;
+  const updated = await UserDAL.removeMiniContestCreatorRoleByUid(uid);
+
+  if (!updated) {
+    throw new MonkeyError(404, "User not found");
+  }
+
+  void addImportantLog("mini_contest_creator_role_removed", {}, uid);
+
+  return new MonkeyResponse("Mini-contest creator role removed", null);
 }
 
 export async function getOauthLink(

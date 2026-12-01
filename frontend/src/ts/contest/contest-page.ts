@@ -1,4 +1,4 @@
-import type { Contest } from "@monkeytype/schemas/contests";
+import type { Contest, MiniContest } from "@monkeytype/schemas/contests";
 import * as TestStats from "../test/test-stats";
 import * as ManualRestart from "../test/manual-restart-tracker";
 import * as TestLogic from "../test/test-logic";
@@ -16,8 +16,9 @@ import * as ContestMarathonHeader from "../elements/contest-marathon-header";
 import * as ContestBestScore from "../elements/contest-best-score";
 
 export async function enter(
-  contest: Contest,
+  contest: Contest | MiniContest,
   countdownTitle: string,
+  endMs: number,
 ): Promise<void> {
   $(".page.pageTest").addClass("contest-mode");
   ContestMode.apply();
@@ -34,7 +35,7 @@ export async function enter(
     );
   }
   TestConfig.hide();
-  ContestMarathonHeader.show(contest, countdownTitle);
+  ContestMarathonHeader.show(contest, countdownTitle, endMs);
   updateFooterAndVerticalAds(false);
   TestStats.resetIncomplete();
   ManualRestart.set();

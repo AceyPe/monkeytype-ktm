@@ -279,6 +279,8 @@ export async function getLeaderboardForContest(
     GetContestLeaderboardParams
   >,
   contest: { leaderboardPublic: boolean },
+  // who may still see it while it is private
+  canSeePrivate: (uid: string) => Promise<boolean> = isAdmin,
 ): Promise<GetContestLeaderboardResponse> {
   const { contestId } = req.params;
   const {
@@ -293,7 +295,7 @@ export async function getLeaderboardForContest(
 
   if (!contest.leaderboardPublic) {
     const uid = req.ctx.decodedToken.uid;
-    const requesterIsAdmin = uid !== "" && (await isAdmin(uid));
+    const requesterIsAdmin = uid !== "" && (await canSeePrivate(uid));
     if (!requesterIsAdmin) {
       throw new MonkeyError(403, "Contest leaderboard is not public");
     }

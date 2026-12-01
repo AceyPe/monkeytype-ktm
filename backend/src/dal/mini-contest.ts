@@ -1,15 +1,15 @@
 import { randomInt } from "crypto";
 import { ObjectId, type Collection, type WithId } from "mongodb";
 import {
-  CreateContestRequest,
+  CreateMiniContestRequest,
+  getMiniContestStatus,
   MINI_CONTEST_SLUG_LENGTH,
   MiniContest,
-  UpdateContestRequest,
+  UpdateMiniContestRequest,
 } from "@monkeytype/schemas/contests";
 import * as db from "../init/db";
 import { WithObjectId } from "../utils/misc";
 import MonkeyError from "../utils/error";
-import { isContestActive } from "./contest";
 
 export type DBMiniContest = WithObjectId<MiniContest>;
 
@@ -68,39 +68,84 @@ export async function requireMiniContestBySlug(
   return contest;
 }
 
+// a run that started just before the end still gets saved
+const RESULT_GRACE_MS = 90 * 1000;
+
 export async function requireActiveMiniContest(
   slug: string,
 ): Promise<DBMiniContest> {
   const contest = await requireMiniContestBySlug(slug);
-  if (!isContestActive(contest.date)) {
+  if (
+    getMiniContestStatus(contest) !== "active" &&
+    getMiniContestStatus(contest, Date.now() - RESULT_GRACE_MS) !== "active"
+  ) {
     throw new MonkeyError(403, "This mini-contest is not active right now");
   }
   return contest;
 }
 
-export async function createMiniContest(
-  contest: CreateContestRequest,
-): Promise<{ contestId: string; slug: string }> {
-  await ensureIndexes();
-  const slug = generateSlug();
-  const result = await getMiniContestsCollection().insertOne({
-    ...contest,
-    slug,
-    leaderboardPublic: false,
-    _id: new ObjectId(),
-    createdAt: Date.now(),
-  });
+const SLUG_TAKEN_MESSAGE = "Slug is taken. Pick another.";
 
-  return { contestId: result.insertedId.toHexString(), slug };
+async function requireFreeSlug(
+  slug: string,
+  ignoreContestId?: string,
+): Promise<void> {
+  await ensureIndexes();
+  const existing = await getMiniContestsCollection().findOne({
+    slug,
+    ...(ignoreContestId !== undefined
+      ? { _id: { $ne: new ObjectId(ignoreContestId) } }
+      : {}),
+  });
+  if (existing !== null) {
+    throw new MonkeyError(409, SLUG_TAKEN_MESSAGE);
+  }
+}
+
+/** The unique index still catches two admins saving the same slug at once. */
+function isDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { code?: unknown }).code === 11000
+  );
+}
+
+export async function createMiniContest(
+  contest: CreateMiniContestRequest,
+): Promise<{ contestId: string; slug: string }> {
+  const slug = contest.slug ?? generateSlug();
+  await requireFreeSlug(slug);
+  try {
+    const result = await getMiniContestsCollection().insertOne({
+      ...contest,
+      slug,
+      leaderboardPublic: false,
+      _id: new ObjectId(),
+      createdAt: Date.now(),
+    });
+    return { contestId: result.insertedId.toHexString(), slug };
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      throw new MonkeyError(409, SLUG_TAKEN_MESSAGE);
+    }
+    throw error;
+  }
 }
 
 async function setFields(
   contestId: string,
-  fields: Partial<UpdateContestRequest & { leaderboardPublic: boolean }>,
+  fields: Partial<Omit<MiniContest, "_id">>,
+  unset: (keyof MiniContest)[] = [],
 ): Promise<void> {
   const result = await getMiniContestsCollection().updateOne(
     { _id: new ObjectId(contestId) },
-    { $set: fields },
+    {
+      $set: fields,
+      ...(unset.length > 0
+        ? { $unset: Object.fromEntries(unset.map((key) => [key, ""])) }
+        : {}),
+    },
   );
 
   if (result.matchedCount === 0) {
@@ -110,9 +155,44 @@ async function setFields(
 
 export async function updateMiniContest(
   contestId: string,
-  contest: UpdateContestRequest,
+  contest: UpdateMiniContestRequest,
 ): Promise<void> {
-  await setFields(contestId, contest);
+  const { slug, ...fields } = contest;
+  if (slug !== undefined) {
+    await requireFreeSlug(slug, contestId);
+  }
+  try {
+    await setFields(
+      contestId,
+      slug !== undefined ? { ...fields, slug } : fields,
+      // a start time from an earlier manual start means nothing once it
+      // starts automatically
+      contest.startMode === "auto" ? ["startedAt"] : [],
+    );
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      throw new MonkeyError(409, SLUG_TAKEN_MESSAGE);
+    }
+    throw error;
+  }
+}
+
+export async function startMiniContest(contestId: string): Promise<void> {
+  const contest = await requireMiniContest(contestId);
+  if (contest.startMode !== "manual") {
+    throw new MonkeyError(409, "This mini-contest starts automatically");
+  }
+  if (contest.startedAt !== undefined) {
+    throw new MonkeyError(409, "This mini-contest has already been started");
+  }
+  // only the first press counts, even if two admins press it together
+  const result = await getMiniContestsCollection().updateOne(
+    { _id: contest._id, startedAt: { $exists: false } },
+    { $set: { startedAt: Date.now() } },
+  );
+  if (result.modifiedCount === 0) {
+    throw new MonkeyError(409, "This mini-contest has already been started");
+  }
 }
 
 export async function setMiniContestLeaderboardPublic(
