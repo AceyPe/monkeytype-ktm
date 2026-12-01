@@ -222,7 +222,7 @@ describe("MiniContestController", () => {
     });
 
     it.each([-86_400_000, 86_400_000])(
-      "rejects when not active today (offset %s)",
+      "rejects when not active right now (offset %s)",
       async (offset) => {
         mockStoredContest(today + offset);
         const res = await mockApp
@@ -230,9 +230,24 @@ describe("MiniContestController", () => {
           .set("Authorization", `Bearer ${uid}`)
           .send({ result })
           .expect(403);
-        expect(res.body.message).toBe("This mini-contest is not active today");
+        expect(res.body.message).toBe(
+          "This mini-contest is not active right now",
+        );
         expect(upsertMock).not.toHaveBeenCalled();
       },
     );
+
+    it("rejects before its start time", async () => {
+      mockStoredContest(Date.now() + 60 * 60 * 1000);
+      const res = await mockApp
+        .post(`/mini-contests/link/${slug}/result`)
+        .set("Authorization", `Bearer ${uid}`)
+        .send({ result })
+        .expect(403);
+      expect(res.body.message).toBe(
+        "This mini-contest is not active right now",
+      );
+      expect(upsertMock).not.toHaveBeenCalled();
+    });
   });
 });

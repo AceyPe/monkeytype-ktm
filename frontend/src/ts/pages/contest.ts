@@ -17,7 +17,9 @@ export const page = new Page({
   beforeShow: async (): Promise<void> => {
     const todaysContest = await getTodaysContest();
     if (todaysContest === null) {
-      Notifications.add("No contest is active today", -1, { important: true });
+      Notifications.add("No contest is active right now", -1, {
+        important: true,
+      });
       await NavigationEvent.dispatch({ url: "/", force: true });
       return;
     }

@@ -2,12 +2,20 @@ import { format } from "date-fns";
 import { UTCDateMini } from "@date-fns/utc";
 import type { ContestPrize } from "@monkeytype/schemas/contests";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Midnight UTC of the day a contest starts on. */
+export function getContestDayStart(contestDate: number): number {
+  return Math.floor(contestDate / DAY_MS) * DAY_MS;
+}
+
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+/** A contest runs from its start time until the end of that UTC day. */
 export function getContestEndMs(contestDate: number): number {
-  return contestDate + 24 * 60 * 60 * 1000 - 1000;
+  return getContestDayStart(contestDate) + DAY_MS - 1000;
 }
 
 export function getContestRemainingMs(
@@ -69,14 +77,15 @@ export function formatContestEndUtc(contestDate: number): string {
   return `${format(end, "d MMM yyyy")}, 23:59:59 UTC`;
 }
 
+/** Returns escaped HTML, a position can be free text set by an admin. */
 export function formatPrizeRange(
-  fromPosition: number,
+  fromPosition: ContestPrize["fromPosition"],
   toPosition?: number,
 ): string {
   if (toPosition === undefined || toPosition === fromPosition) {
-    return String(fromPosition);
+    return escapeHtml(String(fromPosition));
   }
-  return `${fromPosition}–${toPosition}`;
+  return `${escapeHtml(String(fromPosition))}–${toPosition}`;
 }
 
 export function formatPrizeListHtml(prizes: ContestPrize[]): string {

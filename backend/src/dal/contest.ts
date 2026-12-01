@@ -37,9 +37,34 @@ type ContestCreationResult = {
   contestId: string;
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Midnight UTC of the day a contest starts on. */
+export function getContestDayStart(contestDate: number): number {
+  return Math.floor(contestDate / DAY_MS) * DAY_MS;
+}
+
+/** Only one regular contest can run per UTC day. */
+async function requireFreeDay(
+  contestDate: number,
+  ignoreContestId?: string,
+): Promise<void> {
+  const dayStart = getContestDayStart(contestDate);
+  const existing = await getContestsCollection().findOne({
+    date: { $gte: dayStart, $lt: dayStart + DAY_MS },
+    ...(ignoreContestId !== undefined
+      ? { _id: { $ne: new ObjectId(ignoreContestId) } }
+      : {}),
+  });
+  if (existing !== null) {
+    throw new MonkeyError(409, "Another contest is already on this day");
+  }
+}
+
 export async function createContest(
   contest: CreateContestRequest,
 ): Promise<ContestCreationResult> {
+  await requireFreeDay(contest.date);
   const result = await getContestsCollection().insertOne({
     ...contest,
     leaderboardPublic: false,
@@ -70,6 +95,7 @@ export async function updateContest(
   contestId: string,
   contest: UpdateContestRequest,
 ): Promise<void> {
+  await requireFreeDay(contest.date, contestId);
   const result = await getContestsCollection().updateOne(
     { _id: new ObjectId(contestId) },
     { $set: contest },
@@ -86,18 +112,29 @@ function getUtcTodayStart(): number {
 }
 
 export function isContestDateToday(contestDate: number): boolean {
-  return contestDate === getUtcTodayStart();
+  return getContestDayStart(contestDate) === getUtcTodayStart();
 }
 
+/** A contest runs from its start time until the end of that UTC day. */
+export function isContestActive(
+  contestDate: number,
+  now = Date.now(),
+): boolean {
+  return contestDate <= now && isContestDateToday(contestDate);
+}
+
+/** Today's contest once it has started, null before its start time. */
 export async function getTodaysContest(): Promise<DBContest | null> {
   const todayStart = getUtcTodayStart();
-  return await getContestsCollection().findOne({ date: todayStart });
+  return await getContestsCollection().findOne({
+    date: { $gte: todayStart, $lte: Date.now() },
+  });
 }
 
 export async function requireTodaysContest(): Promise<DBContest> {
   const contest = await getTodaysContest();
   if (contest === null) {
-    throw new MonkeyError(404, "No contest is active today");
+    throw new MonkeyError(404, "No contest is active right now");
   }
   return contest;
 }

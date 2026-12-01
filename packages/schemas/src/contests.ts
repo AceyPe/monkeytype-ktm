@@ -3,13 +3,18 @@ import { IdSchema } from "./util";
 
 export const ContestPrizeSchema = z
   .object({
-    fromPosition: z.number().int().positive(),
+    // a rank, or free text for prizes that aren't about a rank
+    fromPosition: z.union([
+      z.number().int().positive(),
+      z.string().trim().min(1).max(100),
+    ]),
     toPosition: z.number().int().positive().optional(),
     reward: z.string().min(1),
   })
   .strict()
   .superRefine((prize, ctx) => {
     if (
+      typeof prize.fromPosition === "number" &&
       prize.toPosition !== undefined &&
       prize.toPosition < prize.fromPosition
     ) {

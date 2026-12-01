@@ -226,13 +226,19 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-function parseUtcDate(value: string): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (match === null) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  return Date.UTC(year, month - 1, day);
+/** Date and time inputs read as UTC. */
+function parseUtcDateTime(dateValue: string, timeValue: string): number | null {
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue);
+  if (date === null) return null;
+  const time = /^(\d{2}):(\d{2})$/.exec(timeValue === "" ? "00:00" : timeValue);
+  if (time === null) return null;
+  return Date.UTC(
+    Number(date[1]),
+    Number(date[2]) - 1,
+    Number(date[3]),
+    Number(time[1]),
+    Number(time[2]),
+  );
 }
 
 function formatUtcDateInput(timestamp: number): string {
@@ -240,8 +246,13 @@ function formatUtcDateInput(timestamp: number): string {
   return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
 }
 
+function formatUtcTimeInput(timestamp: number): string {
+  const date = new UTCDateMini(timestamp);
+  return `${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}`;
+}
+
 function formatContestDate(timestamp: number): string {
-  return `${format(new UTCDateMini(timestamp), "dd MMM yyyy")} UTC`;
+  return `${format(new UTCDateMini(timestamp), "dd MMM yyyy, HH:mm")} UTC`;
 }
 
 function getKindLabel(kind: ContestKind): string {
@@ -310,11 +321,15 @@ function getDeleteContestConfirmPhrase(
   return `I am sure I want to delete the ${title} ${getKindLabel(kind)}`;
 }
 
-function formatPrizeRange(fromPosition: number, toPosition?: number): string {
+/** Returns escaped HTML, a position can be free text. */
+function formatPrizeRange(
+  fromPosition: ContestPrize["fromPosition"],
+  toPosition?: number,
+): string {
   if (toPosition === undefined || toPosition === fromPosition) {
-    return String(fromPosition);
+    return escapeHtml(String(fromPosition));
   }
-  return `${fromPosition}–${toPosition}`;
+  return `${escapeHtml(String(fromPosition))}–${toPosition}`;
 }
 
 function updateSectionButtons(): void {
@@ -837,7 +852,7 @@ function createPrizeRow(prize?: ContestPrize): HTMLElement {
   row.innerHTML = `
     <label>
       from position
-      <input type="number" min="1" step="1" class="fromPosition" required />
+      <input type="text" maxlength="100" class="fromPosition" required />
     </label>
     <label>
       to position (optional)
@@ -889,6 +904,7 @@ function populateContestForm(contest: Contest): void {
   const modal = getContestFormModal();
   modal.find("input[name='title']").val(contest.title);
   modal.find("input[name='date']").val(formatUtcDateInput(contest.date));
+  modal.find("input[name='time']").val(formatUtcTimeInput(contest.date));
 
   const prizeList = modal.find(".prizeList");
   prizeList.empty();
@@ -924,17 +940,23 @@ function readPrizesFromForm(): CreateContestRequest["prizes"] | string {
     const toRaw = $(this).find(".toPosition").val() as string;
     const reward = ($(this).find(".reward").val() as string).trim();
 
-    const fromPosition = Number(fromRaw);
+    // a whole number is a rank, anything else is kept as written
+    const fromText = fromRaw.trim();
+    const fromPosition = /^[1-9]\d*$/.test(fromText)
+      ? Number(fromText)
+      : fromText;
     const toPosition = toRaw.trim() === "" ? undefined : Number(toRaw);
 
-    if (!Number.isInteger(fromPosition) || fromPosition < 1) {
+    if (fromPosition === "") {
       invalid = true;
       return;
     }
 
     if (
       toPosition !== undefined &&
-      (!Number.isInteger(toPosition) || toPosition < fromPosition)
+      (!Number.isInteger(toPosition) ||
+        toPosition < 1 ||
+        (typeof fromPosition === "number" && toPosition < fromPosition))
     ) {
       invalid = true;
       return;
@@ -1028,7 +1050,8 @@ async function submitContestForm(event: {
   const modal = getContestFormModal();
   const title = (modal.find("input[name='title']").val() as string).trim();
   const dateValue = modal.find("input[name='date']").val() as string;
-  const date = parseUtcDate(dateValue);
+  const timeValue = modal.find("input[name='time']").val() as string;
+  const date = parseUtcDateTime(dateValue, timeValue);
   const prizes = readPrizesFromForm();
   const errorEl = modal.find(".formError");
 
@@ -1038,7 +1061,7 @@ async function submitContestForm(event: {
   }
 
   if (date === null) {
-    errorEl.removeClass("hidden").text("Date is required");
+    errorEl.removeClass("hidden").text("Date and time are required");
     return;
   }
 

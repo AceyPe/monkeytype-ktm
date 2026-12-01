@@ -9,7 +9,7 @@ import {
 import * as db from "../init/db";
 import { WithObjectId } from "../utils/misc";
 import MonkeyError from "../utils/error";
-import { isContestDateToday } from "./contest";
+import { isContestActive } from "./contest";
 
 export type DBMiniContest = WithObjectId<MiniContest>;
 
@@ -72,8 +72,8 @@ export async function requireActiveMiniContest(
   slug: string,
 ): Promise<DBMiniContest> {
   const contest = await requireMiniContestBySlug(slug);
-  if (!isContestDateToday(contest.date)) {
-    throw new MonkeyError(403, "This mini-contest is not active today");
+  if (!isContestActive(contest.date)) {
+    throw new MonkeyError(403, "This mini-contest is not active right now");
   }
   return contest;
 }

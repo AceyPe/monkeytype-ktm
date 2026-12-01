@@ -1330,9 +1330,15 @@
       <input type="text" name="title" placeholder="Contest title" required />
     </label>
     <label class="field">
-      <span class="label">Date (UTC)</span>
+      <span class="label">Date</span>
       <input type="date" name="date" required />
-      <span class="hint">Date is interpreted as UTC.</span>
+    </label>
+    <label class="field">
+      <span class="label">Time (UTC)</span>
+      <input type="time" name="time" value="00:00" required />
+      <span class="hint">
+        The contest starts at this time and ends at 23:59:59 UTC that day.
+      </span>
     </label>
     <div class="field prizesField">
       <div class="labelRow">

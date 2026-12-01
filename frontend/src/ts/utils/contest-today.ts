@@ -1,6 +1,7 @@
 import Ape from "../ape";
 import { UTCDateMini } from "@date-fns/utc";
 import type { Contest } from "@monkeytype/schemas/contests";
+import { getContestDayStart } from "./contest-marathon";
 
 function getUtcTodayStart(): number {
   const now = new UTCDateMini();
@@ -8,7 +9,7 @@ function getUtcTodayStart(): number {
 }
 
 export function isContestDateToday(contestDate: number): boolean {
-  return contestDate === getUtcTodayStart();
+  return getContestDayStart(contestDate) === getUtcTodayStart();
 }
 
 let contestsPromise: Promise<Contest[] | null> | null = null;
@@ -31,7 +32,13 @@ export async function getTodaysContest(): Promise<Contest | null> {
   const contests = await getContests();
   if (contests === null) return null;
 
-  return contests.find((contest) => isContestDateToday(contest.date)) ?? null;
+  // it only counts once it has started, before that the countdown shows
+  const now = Date.now();
+  return (
+    contests.find(
+      (contest) => isContestDateToday(contest.date) && contest.date <= now,
+    ) ?? null
+  );
 }
 
 export async function hasContestToday(): Promise<boolean> {
