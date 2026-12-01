@@ -260,7 +260,9 @@
   }
 
   // only show the "Practice Mode" title while typing, not on the results
-  &:has(#result:not(.hidden)) .testModeHeader .practiceModeTitle {
+  // the results take the whole page, the header would sit on the chart
+  &:has(#result:not(.hidden)) .testModeHeader .practiceModeTitle,
+  &:has(#result:not(.hidden)) .testModeHeader .marathonCallout {
     display: none;
   }
 
@@ -271,12 +273,12 @@
       justify-content: center;
       gap: 0.6em;
       max-width: 100%;
-      margin-top: 0.75rem;
-      padding: 0.6em 1.4em;
+      margin-top: 0.4rem;
+      padding: 0.25em 0.9em;
       border-radius: var(--roundness);
       background: var(--main-color);
       color: var(--bg-color);
-      font-size: 1.5rem;
+      font-size: 1.3rem;
       font-weight: bold;
       line-height: 1.25;
       text-decoration: none;
