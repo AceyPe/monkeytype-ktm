@@ -1636,6 +1636,12 @@ body.darkMode {
       margin-inline-end: 0.5rem;
     }
 
+    .badgeSelectionHint {
+      color: var(--sub-color);
+      font-size: 0.75rem;
+      margin-bottom: 0.5rem;
+    }
+
     .badgeSelectionContainer {
       display: flex;
       flex-wrap: wrap;

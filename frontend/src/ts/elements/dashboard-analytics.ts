@@ -12,7 +12,10 @@ import {
   type Plugin,
 } from "chart.js";
 import { format } from "date-fns";
-import type { AnalyticsDashboardData } from "@monkeytype/contracts/analytics";
+import type {
+  AnalyticsDashboardData,
+  SiteStats,
+} from "@monkeytype/contracts/analytics";
 import * as ThemeColors from "./theme-colors";
 import { blendTwoHexColors } from "../utils/colors";
 
@@ -51,6 +54,10 @@ let currentView: AnalyticsView | undefined;
 let visitorsChart: Chart<"bar"> | undefined;
 let trafficChart: Chart<"doughnut"> | undefined;
 let returningChart: Chart<"doughnut"> | undefined;
+let siteCharts: Record<
+  "membership" | "grades" | "statuses",
+  Chart<"doughnut"> | undefined
+> = { membership: undefined, grades: undefined, statuses: undefined };
 let labelColor = "#d1d0c5";
 
 const barValueLabels: Plugin<"bar"> = {
@@ -141,7 +148,7 @@ function parseAnalyticsDate(value: string): Date {
 function formatDuration(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = Math.floor(seconds % 60);
-  return `${minutes}:${remainingSeconds < 10 ? "0" : ""}${remainingSeconds}`;
+  return `${minutes}:${remainingSeconds < 10 ? "0" : ""}${remainingSeconds} minutes`;
 }
 
 function isSafePath(path: string): boolean {
@@ -190,10 +197,13 @@ function tableCard(options: {
   labelHeader: string;
   valueHeader: string;
   rows: string;
+  rowCount: number;
   emptyMessage: string;
   limit: number;
   table: string;
 }): string {
+  // fewer rows than asked for means there is nothing more to show
+  const canToggle = options.limit !== 10 || options.rowCount >= 10;
   const body =
     options.rows === ""
       ? `<p class="emptyNote">${escapeHtml(options.emptyMessage)}</p>`
@@ -206,11 +216,15 @@ function tableCard(options: {
           </thead>
           <tbody>${options.rows}</tbody>
         </table>
-        <div class="analyticsCardFooter">
+        ${
+          canToggle
+            ? `<div class="analyticsCardFooter">
           <button type="button" class="analyticsShowMore" data-table="${options.table}">
             ${options.limit === 10 ? "Show More" : "Show Less"}
           </button>
-        </div>`;
+        </div>`
+            : ""
+        }`;
 
   return `<section class="analyticsCard">
     <header class="analyticsCardHeader">
@@ -260,6 +274,12 @@ export function destroyAnalyticsCharts(): void {
   trafficChart = undefined;
   returningChart = undefined;
   currentView = undefined;
+  for (const chart of Object.values(siteCharts)) chart?.destroy();
+  siteCharts = {
+    membership: undefined,
+    grades: undefined,
+    statuses: undefined,
+  };
 }
 
 function canvasOf(selector: string): HTMLCanvasElement | undefined {
@@ -476,7 +496,7 @@ function renderTables(view: AnalyticsView, limits: AnalyticsLimits): void {
   const landings = view.data.topLandingPages
     .map(
       (page) => `<tr>
-        <td>${linkedLabel(page.path, isSafePath(page.path) ? page.path : undefined, "fa-external-link-alt")}</td>
+        <td>${linkedLabel(page.path === "Unknown" ? "Unknown (No landing page recorded)" : page.path, isSafePath(page.path) ? page.path : undefined, "fa-external-link-alt")}</td>
         <td class="numeric">${page.sessions.toLocaleString()}</td>
       </tr>`,
     )
@@ -512,10 +532,12 @@ function renderTables(view: AnalyticsView, limits: AnalyticsLimits): void {
     .html(
       tableCard({
         title: "Top Landing Pages",
-        description: "Your site's main entry pages by sessions.",
+        description:
+          "Main entry pages by sessions. A session is a single visit: it starts when someone opens the site and ends after 30 minutes without activity.",
         labelHeader: "Path",
         valueHeader: "Sessions",
         rows: landings,
+        rowCount: view.data.topLandingPages.length,
         emptyMessage: "No data available.",
         limit: limits.landings,
         table: "landings",
@@ -526,10 +548,11 @@ function renderTables(view: AnalyticsView, limits: AnalyticsLimits): void {
     .html(
       tableCard({
         title: "Top Referrers",
-        description: "Websites sending the most traffic to you.",
+        description: "Websites sending the most traffic to this website.",
         labelHeader: "Website",
         valueHeader: "Sessions",
         rows: referrers,
+        rowCount: view.data.topReferrers.length,
         emptyMessage: "No referrer data available.",
         limit: limits.referrers,
         table: "referrers",
@@ -540,10 +563,11 @@ function renderTables(view: AnalyticsView, limits: AnalyticsLimits): void {
     .html(
       tableCard({
         title: "Top Pages",
-        description: "Your most viewed pages by page views.",
+        description: "Most viewed pages by page views.",
         labelHeader: "Page",
         valueHeader: "Pageviews",
         rows: pages,
+        rowCount: view.data.topPages.length,
         emptyMessage: "No data available.",
         limit: limits.pages,
         table: "pages",
@@ -553,11 +577,12 @@ function renderTables(view: AnalyticsView, limits: AnalyticsLimits): void {
     .find(".countriesHost")
     .html(
       tableCard({
-        title: "Users by Country",
-        description: "Top countries sending you traffic.",
+        title: "Unique Users by Country",
+        description: "Top countries sending traffic.",
         labelHeader: "Country",
         valueHeader: "Users",
         rows: countries,
+        rowCount: view.data.topCountries.length,
         emptyMessage: "No data available.",
         limit: limits.countries,
         table: "countries",
@@ -618,4 +643,121 @@ export async function updateAnalyticsChartColors(): Promise<void> {
   labelColor = colors.text;
   syncVisitorsChart(currentView, colors);
   syncPieCharts(currentView, colors);
+  void renderSiteStats(currentSiteStats);
+}
+
+// codes IEEE sends at sign in. INDV is an IEEE account without a membership
+const NON_MEMBER_GRADE = "INDV";
+const GRADE_LABELS: Record<string, string> = {
+  StM: "Student Member",
+  GSM: "Graduate Student Member",
+  M: "Member",
+  SM: "Senior Member",
+  F: "Fellow",
+  LM: "Life Member",
+  LSM: "Life Senior Member",
+  LF: "Life Fellow",
+  AF: "Associate Member",
+};
+const STATUS_LABELS: Record<string, string> = {
+  AC: "Active",
+  AR: "In arrears",
+  APL: "Application pending",
+  NA: "Not a member",
+};
+
+function codeLabel(
+  code: string | null,
+  labels: Record<string, string>,
+): string {
+  if (code === null) return "Unknown";
+  return labels[code] ?? code;
+}
+
+function formatTimeTyped(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${hours.toLocaleString()}h ${minutes}m`;
+}
+
+let currentSiteStats: SiteStats | undefined;
+
+function syncSiteChart(
+  key: keyof typeof siteCharts,
+  rows: { label: string; users: number }[],
+  colors: ThemePalette,
+): void {
+  const canvas = canvasOf(`.${key}Chart`);
+  const empty = rows.length === 0;
+  panel().find(`.${key}ChartWrap`).toggleClass("hidden", empty);
+  panel().find(`.${key}Empty`).toggleClass("hidden", !empty);
+  if (empty || canvas === undefined) return;
+  siteCharts[key] = syncDoughnut(
+    siteCharts[key],
+    canvas,
+    rows.map((row) => row.label),
+    rows.map((row) => row.users),
+    colors,
+  );
+  siteCharts[key]?.resize();
+}
+
+/** Typing totals and membership charts, undefined when they failed to load. */
+export async function renderSiteStats(
+  stats: SiteStats | undefined,
+): Promise<void> {
+  currentSiteStats = stats;
+  const root = panel();
+  root.find(".siteStatsError").toggleClass("hidden", stats !== undefined);
+  root
+    .find(".siteKpis, .siteCharts")
+    .toggleClass("hidden", stats === undefined);
+  if (stats === undefined) return;
+
+  root
+    .find("[data-site-kpi='testsStarted']")
+    .text(stats.testsStarted.toLocaleString());
+  root
+    .find("[data-site-kpi='wordsTyped']")
+    .text(stats.wordsTyped.toLocaleString());
+  root
+    .find("[data-site-kpi='timeTyping']")
+    .text(formatTimeTyped(stats.timeTypingSeconds));
+  root.find("[data-site-kpi='averageWpm']").text(stats.averageWpm.toFixed(2));
+
+  let members = 0;
+  let nonMembers = 0;
+  let unknown = 0;
+  for (const row of stats.grades) {
+    if (row.code === null) unknown += row.users;
+    else if (row.code === NON_MEMBER_GRADE) nonMembers += row.users;
+    else members += row.users;
+  }
+  const membership = [
+    { label: "IEEE Members", users: members },
+    { label: "Non-IEEE Members", users: nonMembers },
+    { label: "Unknown", users: unknown },
+  ].filter((row) => row.users > 0);
+
+  const grades = stats.grades
+    .filter((row) => row.code !== null && row.code !== NON_MEMBER_GRADE)
+    .map((row) => ({
+      label: codeLabel(row.code, GRADE_LABELS),
+      users: row.users,
+    }));
+
+  const statuses = stats.statuses.map((row) => ({
+    label: codeLabel(row.code, STATUS_LABELS),
+    users: row.users,
+  }));
+
+  ThemeColors.update();
+  const colors = await ThemeColors.getAll();
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+  if (currentSiteStats !== stats) return;
+  syncSiteChart("membership", membership, colors);
+  syncSiteChart("grades", grades, colors);
+  syncSiteChart("statuses", statuses, colors);
 }

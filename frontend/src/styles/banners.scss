@@ -68,6 +68,49 @@
       color: var(--text-color);
     }
   }
+
+  // links styled as small buttons, inverted against the bar
+  a.contestUpcomingButton {
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.35rem 0.75rem;
+    border-radius: var(--roundness);
+    background: var(--bg-color);
+    color: var(--main-color);
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.15rem;
+    text-decoration: none;
+    transition:
+      background 0.125s,
+      color 0.125s;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--text-color);
+      color: var(--bg-color);
+      outline: none;
+    }
+  }
+
+  // "Check details" keeps the lead's top padding for the old alignment,
+  // the button is centred instead
+  .contestUpcomingDetails.contestUpcomingButton {
+    padding-top: 0.35rem;
+  }
+
+  // second line, below the countdown
+  .contestUpcomingEligibility {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    font-size: 0.9rem;
+    line-height: 1.15rem;
+  }
 }
 
 #bannerCenter {

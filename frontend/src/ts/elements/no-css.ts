@@ -22,77 +22,11 @@ $("#nocss .requestedJs").html(
     envConfig.clientVersion,
 );
 
+// styled by the inline <style> in html/warnings.html
+const key = (name: string): string => `<span class="noCssKey">${name}</span>`;
+
 if (window.navigator.userAgent.toLowerCase().includes("mac")) {
-  $("#nocss .keys").html(`
-    <span
-      style="
-        padding: 1rem;
-        display: inline-block;
-        border-radius: 1rem;
-        background: #2c2e31;
-        margin-top: 1rem;
-        margin-bottom: 1rem;
-      "
-    >
-      Cmd
-    </span>
-    +
-    <span
-      style="
-        padding: 1rem;
-        display: inline-block;
-        border-radius: 1rem;
-        background: #2c2e31;
-      "
-    >
-      Shift
-    </span>
-    +
-    <span
-      style="
-        padding: 1rem;
-        display: inline-block;
-        border-radius: 1rem;
-        background: #2c2e31;
-      "
-    >
-      R
-    </span>
-  `);
+  $("#nocss .keys").html(`${key("Cmd")} + ${key("Shift")} + ${key("R")}`);
 } else {
-  $("#nocss .keys").html(`
-    <span
-      style="
-        padding: 1rem;
-        display: inline-block;
-        border-radius: 1rem;
-        background: #2c2e31;
-        margin-bottom: 1rem;
-      "
-    >
-      Ctrl
-    </span>
-    +
-    <span
-      style="
-        padding: 1rem;
-        display: inline-block;
-        border-radius: 1rem;
-        background: #2c2e31;
-      "
-    >
-      Shift
-    </span>
-    +
-    <span
-      style="
-        padding: 1rem;
-        display: inline-block;
-        border-radius: 1rem;
-        background: #2c2e31;
-      "
-    >
-      R
-    </span>
-  `);
+  $("#nocss .keys").html(`${key("Ctrl")} + ${key("Shift")} + ${key("R")}`);
 }

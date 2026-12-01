@@ -301,8 +301,87 @@
               <option value="7daysAgo">Last 7 Days</option>
               <option value="28daysAgo" selected>Last 28 Days</option>
               <option value="90daysAgo">Last 90 Days</option>
+              <option value="allTime">All Time</option>
             </select>
           </div>
+          <section class="siteStats">
+            <div class="siteStatsHeader">
+              <h2>Typing &amp; Members</h2>
+              <span>All time, from the site's own records</span>
+            </div>
+            <p class="emptyNote siteStatsError hidden">
+              Couldn't load typing and member stats.
+            </p>
+            <div class="kpiGrid siteKpis">
+              <article class="kpiCard">
+                <h2>Total Tests Started</h2>
+                <p data-site-kpi="testsStarted">-</p>
+                <div class="kpiDescription">
+                  Every test started on the site, including ones that were
+                  restarted or not finished.
+                </div>
+              </article>
+              <article class="kpiCard">
+                <h2>Total Words Typed</h2>
+                <p data-site-kpi="wordsTyped">-</p>
+                <div class="kpiDescription">
+                  Words typed in finished tests. A word counts as 5 characters,
+                  the same as in WPM.
+                </div>
+              </article>
+              <article class="kpiCard">
+                <h2>Total Time Typed</h2>
+                <p data-site-kpi="timeTyping">-</p>
+                <div class="kpiDescription">
+                  Time spent typing across all tests, finished or not.
+                </div>
+              </article>
+              <article class="kpiCard">
+                <h2>Average WPM</h2>
+                <p data-site-kpi="averageWpm">-</p>
+                <div class="kpiDescription">
+                  Average speed across all finished tests.
+                </div>
+              </article>
+            </div>
+            <div class="analyticsSplit siteCharts">
+              <section class="analyticsCard pieCard">
+                <h2>IEEE vs Non-IEEE Members</h2>
+                <p class="pieDescription">
+                  From the IEEE account each user signs in with. Members hold a
+                  membership grade, non-members have an IEEE account without a
+                  membership.
+                </p>
+                <p class="emptyNote membershipEmpty hidden">
+                  No data available.
+                </p>
+                <div class="chartWrap membershipChartWrap">
+                  <canvas class="membershipChart"></canvas>
+                </div>
+              </section>
+              <section class="analyticsCard pieCard">
+                <h2>IEEE Members Grades</h2>
+                <p class="pieDescription">
+                  The membership grade of every user who is an IEEE member.
+                </p>
+                <p class="emptyNote gradesEmpty hidden">No data available.</p>
+                <div class="chartWrap gradesChartWrap">
+                  <canvas class="gradesChart"></canvas>
+                </div>
+              </section>
+              <section class="analyticsCard pieCard">
+                <h2>IEEE Members Statuses</h2>
+                <p class="pieDescription">
+                  The membership status IEEE reports for each user, such as
+                  active or in arrears (renewal overdue).
+                </p>
+                <p class="emptyNote statusesEmpty hidden">No data available.</p>
+                <div class="chartWrap statusesChartWrap">
+                  <canvas class="statusesChart"></canvas>
+                </div>
+              </section>
+            </div>
+          </section>
           <div class="analyticsRealtime">
             <span class="liveDot" aria-hidden="true"><span></span></span>
             <span class="liveCount">0</span>
@@ -310,16 +389,37 @@
           </div>
           <div class="kpiGrid">
             <article class="kpiCard">
-              <h2>Total Users</h2>
+              <h2>Total Unique Users</h2>
               <p data-kpi="users">0</p>
+              <div class="kpiDescription">
+                Unique users in the selected range. Someone who visits on
+                several days is counted once.
+              </div>
             </article>
             <article class="kpiCard">
               <h2>Total Page Views</h2>
               <p data-kpi="pageviews">0</p>
+              <div class="kpiDescription">
+                Every page opened in the selected range, including repeat views
+                of the same page by the same user.
+              </div>
             </article>
             <article class="kpiCard">
               <h2>Engagement Rate</h2>
               <p data-kpi="engagement">0.0%</p>
+              <div class="kpiDescription">
+                The percentage of visits (sessions) where the visitor actually
+                interacted with the site, rather than leaving straight away. A
+                session counts as engaged if:
+                <ul>
+                  <li>it lasted more than 10 seconds;</li>
+                  <li>it had 2 or more page views;</li>
+                  <li>
+                    it triggered a key event (a conversion, if you've set any
+                    up).
+                  </li>
+                </ul>
+              </div>
             </article>
             <article class="kpiCard">
               <h2>Avg. Session</h2>
@@ -328,7 +428,13 @@
           </div>
           <section class="analyticsCard visitorsCard">
             <div class="visitorsHeader">
-              <div class="visitorsTitle">Total Visitors</div>
+              <div class="visitorsTitle">
+                Total Visitors Per Day
+                <div class="visitorsDescription">
+                  Users per day on each device. Unique within a day, but someone
+                  who visits on several days is counted on each of those days.
+                </div>
+              </div>
               <div class="deviceToggles">
                 <button
                   type="button"
@@ -359,6 +465,13 @@
             </section>
             <section class="analyticsCard pieCard">
               <h2>New vs. Returning Users</h2>
+              <p class="pieDescription">
+                Google Analytics stores an anonymous ID in a cookie on the
+                visitor's browser. A user is new if their first visit falls in
+                the selected range, and returning if that browser visited
+                before. Someone on a new device or browser, or who cleared their
+                cookies, counts as new.
+              </p>
               <p class="emptyNote returningEmpty hidden">No data available.</p>
               <div class="chartWrap returningChartWrap">
                 <canvas class="returningChart"></canvas>

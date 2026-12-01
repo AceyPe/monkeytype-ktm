@@ -13,7 +13,7 @@ import {
   RankFilterTarget,
   RankSortOptions,
 } from "../utils/geocode-rank-scope";
-import { getUsersCollection } from "./user";
+import { getSelectedBadgeId, getUsersCollection } from "./user";
 
 export type DBContestResult = DBResult & {
   contestId: string;
@@ -156,6 +156,7 @@ export async function getContestLeaderboard(
           firstName: 1,
           lastName: 1,
           geocode: 1,
+          "inventory.badges": 1,
         },
       },
     )
@@ -201,7 +202,9 @@ export async function getContestLeaderboard(
       firstName: user?.firstName,
       lastName: user?.lastName,
       geocode,
+      badgeId: user !== undefined ? getSelectedBadgeId(user) : undefined,
     };
+    if (entry.badgeId === undefined) delete entry.badgeId;
 
     return entry;
   });

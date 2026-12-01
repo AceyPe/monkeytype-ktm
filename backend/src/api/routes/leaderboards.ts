@@ -29,4 +29,12 @@ export default s.router(leaderboardsContract, {
     handler: async (r) =>
       callController(LeaderboardController.getWeeklyXpLeaderboardRank)(r),
   },
+  getAllTimeXp: {
+    handler: async (r) =>
+      callController(LeaderboardController.getAllTimeXpLeaderboard)(r),
+  },
+  getAllTimeXpRank: {
+    handler: async (r) =>
+      callController(LeaderboardController.getAllTimeXpLeaderboardRank)(r),
+  },
 });

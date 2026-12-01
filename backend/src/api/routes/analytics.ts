@@ -8,6 +8,9 @@ export default s.router(analyticsContract, {
   get: {
     handler: async (r) => callController(AnalyticsController.getAnalytics)(r),
   },
+  siteStats: {
+    handler: async (r) => callController(AnalyticsController.getSiteStats)(r),
+  },
   realtime: {
     handler: async (r) =>
       callController(AnalyticsController.getRealtimeUsers)(r),

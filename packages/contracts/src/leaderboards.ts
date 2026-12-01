@@ -199,6 +199,35 @@ export type GetWeeklyXpLeaderboardRankResponse = z.infer<
 
 //--------------------------------------------------------------------------
 
+const AllTimeXpLeaderboardQuerySchema = FriendsOnlyQuerySchema.merge(
+  RankScopeQuerySchema,
+)
+  .merge(RankFilterQuerySchema)
+  .merge(RankSortQuerySchema);
+
+export const GetAllTimeXpLeaderboardQuerySchema =
+  AllTimeXpLeaderboardQuerySchema.merge(PaginationQuerySchema);
+export type GetAllTimeXpLeaderboardQuery = z.infer<
+  typeof GetAllTimeXpLeaderboardQuerySchema
+>;
+export const GetAllTimeXpLeaderboardResponseSchema =
+  GetWeeklyXpLeaderboardResponseSchema;
+export type GetAllTimeXpLeaderboardResponse = z.infer<
+  typeof GetAllTimeXpLeaderboardResponseSchema
+>;
+
+export const GetAllTimeXpLeaderboardRankQuerySchema = FriendsOnlyQuerySchema;
+export type GetAllTimeXpLeaderboardRankQuery = z.infer<
+  typeof GetAllTimeXpLeaderboardRankQuerySchema
+>;
+export const GetAllTimeXpLeaderboardRankResponseSchema =
+  GetWeeklyXpLeaderboardRankResponseSchema;
+export type GetAllTimeXpLeaderboardRankResponse = z.infer<
+  typeof GetAllTimeXpLeaderboardRankResponseSchema
+>;
+
+//--------------------------------------------------------------------------
+
 const c = initContract();
 export const leaderboardsContract = c.router(
   {
@@ -298,6 +327,30 @@ export const leaderboardsContract = c.router(
             "Weekly XP leaderboards are not available at this time.",
         },
       }),
+    },
+    getAllTimeXp: {
+      summary: "get all-time xp leaderboard",
+      description: "Get everyone ranked by the xp they have earned in total",
+      method: "GET",
+      path: "/xp/allTime",
+      query: GetAllTimeXpLeaderboardQuerySchema.strict(),
+      responses: {
+        200: GetAllTimeXpLeaderboardResponseSchema,
+      },
+      metadata: meta({
+        authenticationOptions: { isPublic: true },
+      }),
+    },
+    getAllTimeXpRank: {
+      summary: "get all-time xp leaderboard rank",
+      description:
+        "Get the rank of the current user on the all-time xp leaderboard",
+      method: "GET",
+      path: "/xp/allTime/rank",
+      query: GetAllTimeXpLeaderboardRankQuerySchema.strict(),
+      responses: {
+        200: GetAllTimeXpLeaderboardRankResponseSchema,
+      },
     },
   },
   {

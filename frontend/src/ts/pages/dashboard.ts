@@ -31,9 +31,11 @@ import * as ContestLeaderboardModal from "../modals/contest-leaderboard";
 import {
   AnalyticsRangeSchema,
   type AnalyticsDashboardData,
+  type SiteStats,
   type AnalyticsRange,
 } from "@monkeytype/contracts/analytics";
 import * as DB from "../db";
+import { getAccountClaimsFromStoredToken } from "../firebase";
 import * as DashboardAnalytics from "../elements/dashboard-analytics";
 import * as DashboardFaq from "../elements/dashboard-faq";
 import * as DashboardAnnouncements from "../elements/dashboard-announcements";
@@ -132,6 +134,7 @@ const state = {
     loading: false,
     error: undefined as string | undefined,
     data: undefined as AnalyticsDashboardData | undefined,
+    siteStats: undefined as SiteStats | undefined,
   },
 };
 
@@ -635,17 +638,25 @@ async function fetchAnalytics(): Promise<void> {
   state.analytics.device = "desktop";
   updateContent();
 
-  const response = await Ape.analytics.get({
-    query: {
-      range: state.analytics.range,
-      limitCountries: state.analytics.limits.countries,
-      limitPages: state.analytics.limits.pages,
-      limitLandings: state.analytics.limits.landings,
-      limitReferrers: state.analytics.limits.referrers,
-    },
-  });
+  const [response, siteStatsResponse] = await Promise.all([
+    Ape.analytics.get({
+      query: {
+        range: state.analytics.range,
+        limitCountries: state.analytics.limits.countries,
+        limitPages: state.analytics.limits.pages,
+        limitLandings: state.analytics.limits.landings,
+        limitReferrers: state.analytics.limits.referrers,
+      },
+    }),
+    Ape.analytics.siteStats(),
+  ]);
 
   if (requestId !== analyticsRequestId) return;
+
+  // these come from the site's own database, a Google Analytics failure
+  // shouldn't hide them and the other way round
+  state.analytics.siteStats =
+    siteStatsResponse.status === 200 ? siteStatsResponse.body.data : undefined;
 
   state.analytics.loading = false;
   if (response.status === 200) {
@@ -715,12 +726,17 @@ function updateContent(): void {
     pageElement.find(".analyticsBody").toggleClass("hidden", !ready);
     if (ready && analytics.data !== undefined) {
       void DashboardAnalytics.renderAnalytics({
-        welcome: DashboardAnalytics.formatWelcome(DB.getSnapshot()?.name),
+        // the account name is the membership id, greet by first name instead
+        welcome: DashboardAnalytics.formatWelcome(
+          getAccountClaimsFromStoredToken()?.firstName ??
+            DB.getSnapshot()?.firstName,
+        ),
         range: analytics.range,
         device: analytics.device,
         limits: analytics.limits,
         data: analytics.data,
       });
+      void DashboardAnalytics.renderSiteStats(analytics.siteStats);
     }
     return;
   }

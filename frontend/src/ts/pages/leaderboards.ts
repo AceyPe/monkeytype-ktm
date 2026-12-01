@@ -67,7 +67,12 @@ import {
   type LeaderboardFilterValues,
 } from "../elements/leaderboard-filter-dropdowns";
 
-const LeaderboardTypeSchema = z.enum(["allTime", "weekly", "daily"]);
+const LeaderboardTypeSchema = z.enum([
+  "allTime",
+  "allTimeXp",
+  "weekly",
+  "daily",
+]);
 type LeaderboardType = z.infer<typeof LeaderboardTypeSchema>;
 const RegionFilterSchema = z.enum([
   "1",
@@ -251,12 +256,17 @@ function getTypingLeaderboardStatsModalRows(
   ];
 }
 
+/** Weekly boards count what was earned that week, all-time counts the total. */
+function getXpLabel(): string {
+  return state.type === "allTimeXp" ? "total xp" : "xp gained";
+}
+
 function getWeeklyLeaderboardStatsModalRows(
   entry: XpLeaderboardEntry,
 ): LeaderboardStatsModalRow[] {
   const regionNumber = getRegionNumberFromGeocode(entry.geocode);
   return [
-    ["xp gained", formatWeeklyXpValue(entry.totalXp)],
+    [getXpLabel(), formatWeeklyXpValue(entry.totalXp)],
     ["time typed", formatWeeklyTimeTyped(entry.timeTypedSeconds)],
     [
       "last activity",
@@ -340,11 +350,18 @@ function closeLeaderboardEntryStatsModal(): void {
   dlg.close();
 }
 
+const ALL_TIME_LANGUAGES = ["english", "spanish", "arabic"] as const;
+type AllTimeLanguage = (typeof ALL_TIME_LANGUAGES)[number];
+
+function isAllTimeLanguage(language: unknown): language is AllTimeLanguage {
+  return ALL_TIME_LANGUAGES.includes(language as AllTimeLanguage);
+}
+
 type AllTimeState = {
   type: "allTime";
   mode: "time" | "words";
   mode2: "15" | "60" | "10";
-  language: "english";
+  language: AllTimeLanguage;
   data: LeaderboardEntry[] | null;
   count: number;
   userData: LeaderboardEntry | null;
@@ -353,6 +370,13 @@ type AllTimeState = {
 type WeeklyState = {
   type: "weekly";
   lastWeek: boolean;
+  data: XpLeaderboardEntry[] | null;
+  count: number;
+  userData: XpLeaderboardEntry | null;
+};
+
+type AllTimeXpState = {
+  type: "allTimeXp";
   data: XpLeaderboardEntry[] | null;
   count: number;
   userData: XpLeaderboardEntry | null;
@@ -391,7 +415,7 @@ type State = {
   error?: string;
   scrollToUserAfterFill: boolean;
   goToUserPage: boolean;
-} & (AllTimeState | WeeklyState | DailyState);
+} & (AllTimeState | AllTimeXpState | WeeklyState | DailyState);
 
 const state = {
   loading: true,
@@ -401,6 +425,7 @@ const state = {
   type: "allTime",
   mode: "time",
   mode2: "15",
+  language: "english",
   data: null,
   userData: null,
   page: 0,
@@ -455,11 +480,11 @@ type ValidLeaderboards = {
 const validLeaderboards: ValidLeaderboards = {
   allTime: {
     time: {
-      "15": ["english"],
-      "60": ["english"],
+      "15": [...ALL_TIME_LANGUAGES],
+      "60": [...ALL_TIME_LANGUAGES],
     },
     words: {
-      "10": ["english"],
+      "10": [...ALL_TIME_LANGUAGES],
     },
   },
   daily: {},
@@ -685,23 +710,30 @@ function updateTitle(): void {
   const type =
     state.type === "allTime"
       ? "All-time"
-      : state.type === "weekly"
-        ? "Weekly XP"
-        : "Daily";
+      : state.type === "allTimeXp"
+        ? "All-time XP"
+        : state.type === "weekly"
+          ? "Weekly XP"
+          : "Daily";
 
   const friend = state.friendsOnly ? "Friends " : "";
   const filterLabel = getActiveFilterLabel();
   const rankScopeLabel = filterLabel === "" ? "" : `${filterLabel} `;
 
   const language =
-    state.type !== "weekly" ? capitalizeFirstLetter(state.language) : "";
+    state.type === "allTime" || state.type === "daily"
+      ? capitalizeFirstLetter(state.language)
+      : "";
 
   const mode =
-    state.type !== "weekly"
+    state.type === "allTime" || state.type === "daily"
       ? ` ${capitalizeFirstLetter(state.mode)} ${state.mode2}`
       : "";
 
-  state.title = `${rankScopeLabel}${type} ${language} ${mode} ${friend}Leaderboard`;
+  state.title =
+    `${rankScopeLabel}${type} ${language} ${mode} ${friend}Leaderboard`
+      .replace(/\s+/g, " ")
+      .trim();
   $(".page.pageLeaderboards .bigtitle >.text").text(state.title);
 
   $(".page.pageLeaderboards .bigtitle .subtext").addClass("hidden");
@@ -808,7 +840,7 @@ async function requestData(update = false): Promise<void> {
         PaginationQuery &
         FriendsOnlyQuery & {
           rankScope?: RankScope;
-          regionFilter?: string;
+          regionFilter?: RegionCode;
           sectionFilter?: string;
           rankSortBy?: RankSortBy;
           rankSortDirection?: RankSortDirection;
@@ -852,7 +884,7 @@ async function requestData(update = false): Promise<void> {
   let requests;
   if (state.type === "allTime") {
     requests = defineRequests(Ape.leaderboards.get, Ape.leaderboards.getRank, {
-      language: "english",
+      language: state.language,
       mode: state.mode,
       mode2: state.mode2,
     });
@@ -874,6 +906,12 @@ async function requestData(update = false): Promise<void> {
       {
         weeksBefore: state.lastWeek ? 1 : undefined,
       },
+    );
+  } else if (state.type === "allTimeXp") {
+    requests = defineRequests(
+      Ape.leaderboards.getAllTimeXp,
+      Ape.leaderboards.getAllTimeXpRank,
+      {},
     );
   } else {
     throw new Error("unknown state type");
@@ -1186,8 +1224,9 @@ function fillTable(): void {
     $(".page.pageLeaderboards table thead.allTimeAndDaily").removeClass(
       "hidden",
     );
-  } else if (state.type === "weekly") {
+  } else if (state.type === "weekly" || state.type === "allTimeXp") {
     tableElement.addClass("mobileStatsInModal weeklyMobileStatsInModal");
+    $(".page.pageLeaderboards table thead.weekly .xpLabel").text(getXpLabel());
     $(".page.pageLeaderboards table thead.weekly").removeClass("hidden");
   }
 
@@ -1211,7 +1250,7 @@ function fillTable(): void {
       const me = getAuthenticatedUser()?.uid === entry.uid;
       table.append(buildTableRow(entry, me));
     }
-  } else if (state.type === "weekly") {
+  } else if (state.type === "weekly" || state.type === "allTimeXp") {
     for (const entry of state.data) {
       const me = getAuthenticatedUser()?.uid === entry.uid;
       table.append(buildWeeklyTableRow(entry, me));
@@ -1228,13 +1267,13 @@ function getLbMemoryDifference(): number | null {
   if (state.userData === null) return null;
 
   const memory =
-    DB.getSnapshot()?.lbMemory?.["time"]?.[state.mode2]?.["english"] ?? 0;
+    DB.getSnapshot()?.lbMemory?.["time"]?.[state.mode2]?.[state.language] ?? 0;
 
   const rank = state.userData.rank;
   const diff = memory - rank;
 
   if (diff !== 0) {
-    void DB.updateLbMemory("time", state.mode2, "english", rank, true);
+    void DB.updateLbMemory("time", state.mode2, state.language, rank, true);
   }
 
   return diff;
@@ -1413,7 +1452,7 @@ function fillUser(): void {
         `;
 
     $(".page.pageLeaderboards .bigUser").html(html);
-  } else if (state.type === "weekly") {
+  } else if (state.type === "weekly" || state.type === "allTimeXp") {
     if (!state.userData || !state.count) {
       $(".page.pageLeaderboards .bigUser").addClass("hidden");
       return;
@@ -1480,7 +1519,7 @@ function fillUser(): void {
           <div class="bottom">${diffText}</div>
         </div>
         <div class="stat wide">
-          <div class="title">xp gained</div>
+          <div class="title">${getXpLabel()}</div>
           <div class="value">${formatted.xp}</div>
         </div>
         <div class="stat wide">
@@ -1624,7 +1663,13 @@ function updateSideButtons(): void {
 function updateTypeButtons(): void {
   const el = $(".page.pageLeaderboards .buttonGroup.typeButtons");
   el.find("button").removeClass("active");
-  el.find(`button[data-type=${state.type}]`).addClass("active");
+  if (state.type === "allTime") {
+    el.find(
+      `button[data-type=allTime][data-language=${state.language}]`,
+    ).addClass("active");
+  } else {
+    el.find(`button[data-type=${state.type}]`).addClass("active");
+  }
 }
 
 function updateFriendsButtons(): void {
@@ -1752,7 +1797,9 @@ function updateTimerVisibility(): void {
 
   if (
     (state.type === "daily" && state.yesterday) ||
-    (state.type === "weekly" && state.lastWeek)
+    (state.type === "weekly" && state.lastWeek) ||
+    // it is near live, there is no update cycle to count down to
+    state.type === "allTimeXp"
   ) {
     visible = false;
   }
@@ -1829,7 +1876,7 @@ async function updateValidDailyLeaderboards(): Promise<void> {
 }
 
 function checkIfLeaderboardIsValid(): void {
-  if (state.type === "weekly") return;
+  if (state.type === "weekly" || state.type === "allTimeXp") return;
 
   const validLeaderboard = validLeaderboards[state.type];
 
@@ -2004,6 +2051,9 @@ function updateGetParameters(): void {
   if (state.type === "allTime") {
     params.mode = state.mode;
     params.mode2 = state.mode2;
+    if (state.language !== "english") {
+      params.language = state.language;
+    }
   } else if (state.type === "daily") {
     params.mode = state.mode;
     params.language = state.language;
@@ -2043,9 +2093,18 @@ function updateGetParameters(): void {
 
   selectorLS.set({
     type: state.type,
-    mode: state.type !== "weekly" ? state.mode : undefined,
-    mode2: state.type !== "weekly" ? state.mode2 : undefined,
-    language: state.type === "daily" ? state.language : undefined,
+    mode:
+      state.type === "allTime" || state.type === "daily"
+        ? state.mode
+        : undefined,
+    mode2:
+      state.type === "allTime" || state.type === "daily"
+        ? state.mode2
+        : undefined,
+    language:
+      state.type === "allTime" || state.type === "daily"
+        ? state.language
+        : undefined,
     yesterday: state.type === "daily" && state.yesterday ? true : undefined,
     lastWeek: state.type === "weekly" && state.lastWeek ? true : undefined,
     friendsOnly: state.friendsOnly || undefined,
@@ -2092,6 +2151,9 @@ function readGetParameters(params?: UrlParameter): void {
     if (params.mode2 !== undefined) {
       state.mode2 = params.mode2 as AllTimeState["mode2"];
     }
+    state.language = isAllTimeLanguage(params.language)
+      ? params.language
+      : "english";
   } else if (state.type === "daily") {
     if (params.language !== undefined) {
       state.language = params.language;
@@ -2222,9 +2284,18 @@ $(".page.pageLeaderboards .buttonGroup.typeButtons").on(
   "click",
   "button",
   function () {
-    const type = $(this).data("type") as "allTime" | "weekly" | "daily";
-    if (state.type === type) return;
+    const type = $(this).data("type") as LeaderboardType;
+    const language = $(this).attr("data-language");
+    if (
+      state.type === type &&
+      (state.type !== "allTime" || state.language === language)
+    ) {
+      return;
+    }
     state.type = type;
+    if (state.type === "allTime") {
+      state.language = isAllTimeLanguage(language) ? language : "english";
+    }
     if (state.type === "daily") {
       state.language = "english";
       state.yesterday = false;

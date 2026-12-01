@@ -206,8 +206,63 @@ function metricNumber(row: ReportRow, index: number): number {
 }
 
 function knownLabel(value: string | undefined, fallback = "Unknown"): string {
-  if (value === undefined || value === "(not set)") return fallback;
+  if (value === undefined || value === "" || value === "(not set)") {
+    return fallback;
+  }
   return value;
+}
+
+/** GA4 can't report on data before this date, so it stands in for "all time". */
+const GA4_EARLIEST_DATE = "2015-08-14";
+
+function toStartDate(range: string): string {
+  return range === "allTime" ? GA4_EARLIEST_DATE : range;
+}
+
+/** Sums rows that share a key, keeping the order of the biggest first. */
+function mergeRows<T>(
+  rows: T[],
+  keyOf: (row: T) => string,
+  merge: (into: T, row: T) => void,
+): T[] {
+  const byKey = new Map<string, T>();
+  for (const row of rows) {
+    const existing = byKey.get(keyOf(row));
+    if (existing === undefined) {
+      byKey.set(keyOf(row), { ...row });
+    } else {
+      merge(existing, row);
+    }
+  }
+  return [...byKey.values()];
+}
+
+/** The hostnames this site was served from, so it can't count as its own referrer. */
+async function getOwnHostnames(startDate: string): Promise<Set<string>> {
+  const hosts = await cached(`ga_own_hostnames_${startDate}`, [], async () => {
+    const response = await runReport({
+      dateRanges: [{ startDate, endDate: "today" }],
+      dimensions: [{ name: "hostName" }],
+      metrics: [{ name: "screenPageViews" }],
+    });
+    const rows = rowsOf(response);
+    if (rows === undefined) return undefined;
+    return rows
+      .map((row) => dimensionValue(row, 0)?.toLowerCase())
+      .filter((host): host is string => host !== undefined && host !== "");
+  });
+  return new Set(hosts);
+}
+
+function referrerHostname(referrer: string): string | undefined {
+  try {
+    const url = new URL(
+      /^https?:\/\//i.test(referrer) ? referrer : `https://${referrer}`,
+    );
+    return url.hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
 }
 
 function singleMetric(response: ReportResponse | null): number | undefined {
@@ -298,16 +353,27 @@ export async function getTopPages(
       dimensions: [{ name: "pagePath" }, { name: "pageTitle" }],
       metrics: [{ name: "screenPageViews" }],
       orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
-      limit,
+      // a page can be reported under several titles, fetch extra to merge them
+      limit: limit * 5,
     });
     const rows = rowsOf(response);
     if (rows === undefined) return undefined;
 
-    return rows.map((row) => ({
-      path: knownLabel(dimensionValue(row, 0)),
-      title: knownLabel(dimensionValue(row, 1)),
-      views: metricNumber(row, 0),
-    }));
+    // rows come sorted by views, so the first title seen per path is its
+    // most common one
+    return mergeRows(
+      rows.map((row) => ({
+        path: knownLabel(dimensionValue(row, 0)),
+        title: knownLabel(dimensionValue(row, 1)),
+        views: metricNumber(row, 0),
+      })),
+      (row) => row.path,
+      (into, row) => {
+        into.views += row.views;
+      },
+    )
+      .sort((a, b) => b.views - a.views)
+      .slice(0, limit);
   });
 }
 
@@ -405,15 +471,24 @@ export async function getTopLandingPages(
       dimensions: [{ name: "landingPage" }],
       metrics: [{ name: "sessions" }],
       orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
-      limit,
+      limit: limit + 5,
     });
     const rows = rowsOf(response);
     if (rows === undefined) return undefined;
 
-    return rows.map((row) => ({
-      path: knownLabel(dimensionValue(row, 0)),
-      sessions: metricNumber(row, 0),
-    }));
+    // "(not set)" and empty both mean no landing page, show them as one row
+    return mergeRows(
+      rows.map((row) => ({
+        path: knownLabel(dimensionValue(row, 0)),
+        sessions: metricNumber(row, 0),
+      })),
+      (row) => row.path,
+      (into, row) => {
+        into.sessions += row.sessions;
+      },
+    )
+      .sort((a, b) => b.sessions - a.sessions)
+      .slice(0, limit);
   });
 }
 
@@ -427,17 +502,26 @@ export async function getTopReferrers(
       dimensions: [{ name: "pageReferrer" }],
       metrics: [{ name: "sessions" }],
       orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
-      limit: limit + 5,
+      // own pages are filtered out below, fetch extra so the list stays full
+      limit: limit * 5,
     });
     const rows = rowsOf(response);
     if (rows === undefined) return undefined;
+
+    // the page referrer is set on every page view, so moving between our own
+    // pages reports this site as a referrer, only other websites count here
+    const ownHosts = await getOwnHostnames(startDate);
 
     return rows
       .map((row) => ({
         referrer: knownLabel(dimensionValue(row, 0), "Direct"),
         sessions: metricNumber(row, 0),
       }))
-      .filter((row) => row.referrer !== "Direct")
+      .filter((row) => {
+        if (row.referrer === "Direct") return false;
+        const host = referrerHostname(row.referrer);
+        return host === undefined || !ownHosts.has(host);
+      })
       .slice(0, limit);
   });
 }
@@ -465,7 +549,7 @@ export async function getAnalyticsDashboard(input: {
   limitLandings: number;
   limitReferrers: number;
 }): Promise<AnalyticsDashboardData> {
-  const range = input.range;
+  const range = toStartDate(input.range);
   const [
     totalUsers,
     totalPageViews,

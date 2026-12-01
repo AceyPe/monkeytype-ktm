@@ -436,6 +436,13 @@ export async function removeBadgeFromAllUsers(badgeId: number): Promise<void> {
   );
 }
 
+/** The badge a user chose to show next to their name, if any. */
+export function getSelectedBadgeId(
+  user: Pick<DBUser, "inventory">,
+): number | undefined {
+  return user.inventory?.badges?.find((badge) => badge.selected === true)?.id;
+}
+
 type SamlUserFields = {
   email?: string;
   geocode?: string;

@@ -64,8 +64,14 @@ async function updateLeaderboards(): Promise<void> {
 
   await updateLeaderboardAndNotifyChanges("60");
   await updateLeaderboardAndNotifyChanges("15");
-  // no announcements for this one, only the time leaderboards are announced
+  // no announcements for these, only the english time leaderboards are announced
   await LeaderboardsDAL.update("words", "10", "english");
+  for (const language of LeaderboardsDAL.ALL_TIME_LANGUAGES) {
+    if (language === "english") continue;
+    for (const { mode, mode2 } of LeaderboardsDAL.ALL_TIME_MODES) {
+      await LeaderboardsDAL.update(mode, mode2, language);
+    }
+  }
 }
 
 export default new CronJob(CRON_SCHEDULE, updateLeaderboards);

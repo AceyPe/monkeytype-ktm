@@ -208,10 +208,10 @@
               </td>
               <td class="nameCol">name</td>
               <td class="stat narrow">
-                xp gained
+                <span class="xpLabel">xp gained</span>
                 <div class="sub">time typed</div>
               </td>
-              <td class="stat wide">xp gained</td>
+              <td class="stat wide xpLabel">xp gained</td>
               <td class="stat wide">time typed</td>
               <td class="stat wide date">last activity</td>
               <td class="stat">region</td>
@@ -302,9 +302,21 @@
     <div class="sideButtons">
       <div class="buttonGroup contestButtons hidden"></div>
       <div class="buttonGroup typeButtons">
-        <button data-type="allTime">
+        <button data-type="allTime" data-language="english">
           <i class="fas fa-globe-americas"></i>
           all-time english
+        </button>
+        <button data-type="allTime" data-language="spanish">
+          <i class="fas fa-globe-europe"></i>
+          all-time spanish
+        </button>
+        <button data-type="allTime" data-language="arabic">
+          <i class="fas fa-globe-africa"></i>
+          all-time arabic
+        </button>
+        <button data-type="allTimeXp">
+          <i class="fas fa-star"></i>
+          all-time xp
         </button>
         <button data-type="weekly">
           <i class="fas fa-calendar-day"></i>
