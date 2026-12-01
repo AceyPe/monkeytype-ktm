@@ -27,7 +27,7 @@ export type ContentTrace = {
 
 export function createTrace(options: CreateTraceOptions): ContentTrace {
   const traceId = options.traceId ?? randomUUID();
-  const language = options.language ?? "english_10k";
+  const language = options.language ?? "english";
 
   if (options.mode === "quote") {
     const quoteLanguage = language.replace(/_\d+k$/i, "").replace(/_10k$/i, "");

@@ -11,7 +11,7 @@ export type GenerateTimeWordsOptions = {
 };
 
 export function generateTimeWords(options: GenerateTimeWordsOptions): string[] {
-  const language = options.language ?? "english_10k";
+  const language = options.language ?? "english";
   const pool = loadLanguage(language).words;
   const filtered = options.contestSafe
     ? pool.filter((w) => /^[a-z]+$/.test(w))

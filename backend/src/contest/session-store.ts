@@ -40,7 +40,7 @@ export function createSession(userId: string): ContestSession {
   const trace = createTrace({
     traceId,
     mode: "time",
-    language: "english_10k",
+    language: "english",
     wordCount: config.wordCount,
     contestSafe: true,
   });
