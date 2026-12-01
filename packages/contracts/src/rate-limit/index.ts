@@ -175,6 +175,16 @@ export const limits = {
     max: 60,
   },
 
+  badgesGet: {
+    window: "minute",
+    max: 60,
+  },
+
+  badgesEdit: {
+    window: "hour",
+    max: 300,
+  },
+
   // get public speed stats
   publicStatsGet: {
     window: "minute",

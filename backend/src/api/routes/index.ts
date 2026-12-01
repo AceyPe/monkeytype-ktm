@@ -18,6 +18,7 @@ import leaderboards from "./leaderboards";
 import connections from "./connections";
 import contact from "./contact";
 import faq from "./faq";
+import badges from "./badges";
 import contests from "./contests";
 import miniContests from "./mini-contests";
 import analytics from "./analytics";
@@ -77,6 +78,7 @@ const router = s.router(contract, {
   miniContests,
   analytics,
   faq,
+  badges,
 });
 
 export function addApiRoutes(app: Application): void {

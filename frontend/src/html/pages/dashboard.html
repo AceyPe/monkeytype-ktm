@@ -26,6 +26,10 @@
           <i class="fas fa-bullhorn"></i>
           announcements
         </button>
+        <button data-section="badges">
+          <i class="fas fa-award"></i>
+          badges
+        </button>
       </div>
     </div>
     <div class="mainContent">
@@ -147,6 +151,117 @@
           <p>Something went wrong</p>
         </div>
         <div class="announcementsList"></div>
+      </div>
+      <div class="sectionPanel badgesPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">Badges</div>
+          </div>
+          <button type="button" class="badgeCreateButton">
+            <i class="fas fa-plus"></i>
+            create
+          </button>
+        </div>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="badgesBody hidden">
+          <div class="badgesList"></div>
+          <div class="badgeDetail hidden">
+            <form class="badgeForm">
+              <div class="badgeDetailHeader">
+                <div class="badgeDetailTitle"></div>
+                <div class="badgePreview"></div>
+              </div>
+              <label>
+                <span>name</span>
+                <input type="text" class="badgeName" maxlength="40" required />
+              </label>
+              <label>
+                <span>description</span>
+                <input
+                  type="text"
+                  class="badgeDescription"
+                  maxlength="200"
+                  required
+                />
+              </label>
+              <div class="badgeFormRow">
+                <label>
+                  <span>
+                    icon (
+                    <a
+                      href="https://fontawesome.com/v5/search?o=r&m=free&s=solid"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      font awesome
+                    </a>
+                    name)
+                  </span>
+                  <input
+                    type="text"
+                    class="badgeIcon"
+                    maxlength="50"
+                    placeholder="fa-trophy"
+                  />
+                </label>
+                <label>
+                  <span>text colour</span>
+                  <input
+                    type="text"
+                    class="badgeColor"
+                    maxlength="200"
+                    placeholder="white"
+                  />
+                </label>
+                <label>
+                  <span>background</span>
+                  <input
+                    type="text"
+                    class="badgeBackground"
+                    maxlength="200"
+                    placeholder="#1f6feb or linear-gradient(...)"
+                  />
+                </label>
+              </div>
+              <label class="checkbox badgeKeepStyleRow hidden">
+                <input type="checkbox" class="badgeKeepStyle" checked />
+                <span>
+                  keep the built-in animated style (it overrides the background)
+                </span>
+              </label>
+              <div class="badgeFormButtons">
+                <button type="button" class="textButton badgeDeleteButton">
+                  <i class="fas fa-trash-alt"></i>
+                  delete
+                </button>
+                <button type="button" class="textButton badgeCancelButton">
+                  cancel
+                </button>
+                <button type="submit" class="badgeSaveButton">
+                  <i class="fas fa-save"></i>
+                  save
+                </button>
+              </div>
+            </form>
+            <div class="badgeHolders hidden">
+              <div class="badgeHoldersTitle"></div>
+              <input
+                type="search"
+                class="badgeUserSearch"
+                placeholder="search users by name, email or id to grant this badge"
+                autocomplete="off"
+              />
+              <div class="badgeSearchResults"></div>
+              <div class="badgeHoldersList"></div>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="sectionPanel usersPanel hidden">
         <div class="sectionHeader">

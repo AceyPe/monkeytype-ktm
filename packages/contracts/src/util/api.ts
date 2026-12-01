@@ -20,7 +20,8 @@ export type OpenApiTag =
   | "contact"
   | "contests"
   | "analytics"
-  | "faq";
+  | "faq"
+  | "badges";
 
 export type PermissionId =
   | "quoteMod"

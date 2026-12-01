@@ -352,6 +352,90 @@ export async function getAllUsersForAdmin(
   }));
 }
 
+export async function getBadgeHolders(
+  badgeId: number,
+): Promise<{ uid: string; displayName: string; email?: string }[]> {
+  const users = await getUsersCollection()
+    .find(
+      { "inventory.badges.id": badgeId },
+      {
+        projection: { uid: 1, name: 1, email: 1, firstName: 1, lastName: 1 },
+      },
+    )
+    .sort({ lastName: 1, firstName: 1, name: 1 })
+    .toArray();
+
+  return users.map((user) => ({
+    uid: user.uid,
+    displayName: getAdminUserDisplayName(user),
+    email: getAdminDisplayEmail(user),
+  }));
+}
+
+/**
+ * Adds a badge to a user. It becomes their shown badge when they have not
+ * picked one, otherwise it would not appear on leaderboards.
+ * Returns false when the user already has it.
+ */
+export async function grantBadge(
+  uid: string,
+  badgeId: number,
+): Promise<boolean> {
+  const user = await getUsersCollection().findOne(
+    { uid },
+    { projection: { inventory: 1 } },
+  );
+  if (user === null) {
+    throw new MonkeyError(404, "User not found");
+  }
+
+  const badges = Array.isArray(user.inventory?.badges)
+    ? user.inventory.badges
+    : [];
+  if (badges.some((it) => it.id === badgeId)) return false;
+
+  const badge: Badge = { id: badgeId };
+  if (!badges.some((it) => it.selected === true)) {
+    badge.selected = true;
+  }
+
+  const newBadges = [...badges, badge];
+  // a null inventory cannot get a nested field set
+  const $set = isPlainObject(user.inventory)
+    ? { "inventory.badges": newBadges }
+    : { inventory: { badges: newBadges } };
+
+  // the filter makes a concurrent grant of the same badge a no-op
+  const result = await getUsersCollection().updateOne(
+    { uid, "inventory.badges.id": { $ne: badgeId } },
+    { $set },
+  );
+  return result.modifiedCount > 0;
+}
+
+/** Returns false when the user did not have the badge. */
+export async function revokeBadge(
+  uid: string,
+  badgeId: number,
+): Promise<boolean> {
+  const result = await getUsersCollection().updateOne(
+    { uid },
+    { $pull: { "inventory.badges": { id: badgeId } } },
+  );
+  if (result.matchedCount === 0) {
+    throw new MonkeyError(404, "User not found");
+  }
+  return result.modifiedCount > 0;
+}
+
+/** Takes a deleted badge away from everyone. */
+export async function removeBadgeFromAllUsers(badgeId: number): Promise<void> {
+  await getUsersCollection().updateMany(
+    { "inventory.badges.id": badgeId },
+    { $pull: { "inventory.badges": { id: badgeId } } },
+  );
+}
+
 type SamlUserFields = {
   email?: string;
   geocode?: string;
