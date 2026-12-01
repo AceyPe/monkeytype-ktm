@@ -190,44 +190,25 @@
                   required
                 />
               </label>
-              <div class="badgeFormRow">
-                <label>
-                  <span>
-                    icon (
-                    <a
-                      href="https://fontawesome.com/v5/search?o=r&m=free&s=solid"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      font awesome
-                    </a>
-                    name)
-                  </span>
+              <div class="badgePicker">
+                <div class="badgePickerHeader">
+                  <span>icon</span>
                   <input
-                    type="text"
-                    class="badgeIcon"
-                    maxlength="50"
-                    placeholder="fa-trophy"
+                    type="search"
+                    class="badgeIconFilter"
+                    placeholder="filter icons"
+                    autocomplete="off"
                   />
-                </label>
-                <label>
-                  <span>text colour</span>
-                  <input
-                    type="text"
-                    class="badgeColor"
-                    maxlength="200"
-                    placeholder="white"
-                  />
-                </label>
-                <label>
-                  <span>background</span>
-                  <input
-                    type="text"
-                    class="badgeBackground"
-                    maxlength="200"
-                    placeholder="#1f6feb or linear-gradient(...)"
-                  />
-                </label>
+                </div>
+                <div class="badgeIconGrid" role="listbox"></div>
+              </div>
+              <div class="badgePicker">
+                <div class="badgePickerHeader"><span>text colour</span></div>
+                <div class="badgeSwatches" data-field="color"></div>
+              </div>
+              <div class="badgePicker">
+                <div class="badgePickerHeader"><span>background</span></div>
+                <div class="badgeSwatches" data-field="background"></div>
               </div>
               <label class="checkbox badgeKeepStyleRow hidden">
                 <input type="checkbox" class="badgeKeepStyle" checked />

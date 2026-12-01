@@ -61,6 +61,7 @@ describe("BadgesController", () => {
     ["a style that breaks out of the colour", { ...badge, color: "red; x: y" }],
     ["markup in the background", { ...badge, background: '"><script>' }],
     ["a non font awesome icon", { ...badge, icon: "fa-x onclick" }],
+    ["an icon that is not offered", { ...badge, icon: "fa-ad" }],
     ["a custom style", { ...badge, customStyle: "animation: none" }],
   ])("rejects %s", async (_, body) => {
     await auth(mockApp.post("/badges")).send(body).expect(422);

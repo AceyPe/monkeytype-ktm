@@ -4,14 +4,25 @@ import * as BadgeController from "../controllers/badge-controller";
 import { SimpleModal } from "../utils/simple-modal";
 import { escapeHtml } from "../utils/contest-marathon";
 import {
+  BADGE_BACKGROUNDS,
+  BADGE_ICONS,
+  BADGE_TEXT_COLORS,
   BadgeInputSchema,
   type BadgeDefinition,
   type BadgeInput,
+  type BadgeSwatch,
 } from "@monkeytype/schemas/badges";
 import { type BadgeHolder } from "@monkeytype/contracts/badges";
 import { type AdminUserListItem } from "@monkeytype/schemas/users";
 
 const SEARCH_RESULT_LIMIT = 10;
+
+type ColorField = "color" | "background";
+
+const swatchesByField: Record<ColorField, BadgeSwatch[]> = {
+  color: BADGE_TEXT_COLORS,
+  background: BADGE_BACKGROUNDS,
+};
 
 const panel = (): JQuery => $(".page.pageDashboard .badgesPanel");
 
@@ -27,6 +38,8 @@ const state = {
   users: null as AdminUserListItem[] | null,
   /** uids with a grant or remove request in flight */
   pending: new Set<string>(),
+  /** icon and colours picked in the form, undefined means the default */
+  picked: {} as Pick<BadgeInput, "icon" | ColorField>,
 };
 
 let requestId = 0;
@@ -117,10 +130,77 @@ function readForm(): Partial<Record<keyof BadgeInput, string>> {
   return {
     name: value(".badgeName"),
     description: value(".badgeDescription"),
-    icon: value(".badgeIcon"),
-    color: value(".badgeColor"),
-    background: value(".badgeBackground"),
+    ...state.picked,
   };
+}
+
+function renderIconGrid(): void {
+  const el = panel();
+  const filter = String(el.find(".badgeIconFilter").val() ?? "")
+    .trim()
+    .toLowerCase();
+  const icons = BADGE_ICONS.filter((icon) =>
+    icon.slice(3).replaceAll("-", " ").includes(filter),
+  );
+
+  const none = `<button type="button" class="badgeIconOption ${state.picked.icon === undefined ? "active" : ""}" data-icon="" aria-label="no icon" data-balloon-pos="up">
+      <i class="fas fa-ban"></i>
+    </button>`;
+  const options = icons.map(
+    (
+      icon,
+    ) => `<button type="button" class="badgeIconOption ${state.picked.icon === icon ? "active" : ""}" data-icon="${icon}" aria-label="${icon.slice(3).replaceAll("-", " ")}" data-balloon-pos="up">
+        <i class="fas fa-fw ${icon}"></i>
+      </button>`,
+  );
+
+  el.find(".badgeIconGrid").html(
+    filter === "" || "no icon".includes(filter)
+      ? none + options.join("")
+      : options.length > 0
+        ? options.join("")
+        : `<div class="empty">No icons match</div>`,
+  );
+}
+
+function renderSwatches(field: ColorField): void {
+  const current = state.picked[field];
+  const swatches = swatchesByField[field];
+  const known = swatches.some((it) => it.value === current);
+  const isHex = current !== undefined && /^#[0-9a-f]{6}$/i.test(current);
+
+  const swatch = (
+    value: string,
+    name: string,
+    active: boolean,
+  ): string => `<button type="button" class="badgeSwatch ${active ? "active" : ""}" data-value="${escapeHtml(value)}" aria-label="${escapeHtml(name)}" data-balloon-pos="up">
+      <span style="background: ${escapeHtml(value)}"></span>
+    </button>`;
+
+  const html = [
+    `<button type="button" class="badgeSwatch default ${current === undefined ? "active" : ""}" data-value="" aria-label="default" data-balloon-pos="up">
+      <span><i class="fas fa-ban"></i></span>
+    </button>`,
+    ...swatches.map((it) => swatch(it.value, it.name, it.value === current)),
+  ];
+  // e.g. a gradient typed in before the pickers existed
+  if (current !== undefined && !known && !isHex) {
+    html.push(swatch(current, "current", true));
+  }
+  // the colour input only understands #rrggbb
+  const customValue = isHex && !known ? current : "#72963e";
+  html.push(`<label class="badgeSwatch custom ${isHex && !known ? "active" : ""}" aria-label="custom colour" data-balloon-pos="up">
+      <span style="background: ${escapeHtml(customValue)}"><i class="fas fa-eye-dropper"></i></span>
+      <input type="color" class="badgeCustomColor" value="${escapeHtml(customValue)}" />
+    </label>`);
+
+  panel().find(`.badgeSwatches[data-field="${field}"]`).html(html.join(""));
+}
+
+function renderPickers(): void {
+  renderIconGrid();
+  renderSwatches("color");
+  renderSwatches("background");
 }
 
 function updatePreview(): void {
@@ -153,9 +233,13 @@ function setFormValues(badge: BadgeDefinition | undefined): void {
   const el = panel();
   el.find(".badgeName").val(badge?.name ?? "");
   el.find(".badgeDescription").val(badge?.description ?? "");
-  el.find(".badgeIcon").val(badge?.icon ?? "");
-  el.find(".badgeColor").val(badge?.color ?? "");
-  el.find(".badgeBackground").val(badge?.background ?? "");
+  el.find(".badgeIconFilter").val("");
+  state.picked = {
+    icon: badge?.icon as BadgeInput["icon"],
+    color: badge?.color,
+    background: badge?.background,
+  };
+  renderPickers();
   el.find(".badgeKeepStyle").prop("checked", true);
   el.find(".badgeKeepStyleRow").toggleClass(
     "hidden",
@@ -204,12 +288,13 @@ async function save(): Promise<void> {
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const field = issue?.path[0];
-    Notifications.add(
-      field !== undefined
-        ? `${String(field)}: ${issue?.message}`
-        : "Check the badge fields",
-      0,
-    );
+    let message = "Check the badge fields";
+    if (field === "icon") {
+      message = "This icon is no longer available, pick one from the list";
+    } else if (field !== undefined) {
+      message = `${String(field)}: ${issue?.message}`;
+    }
+    Notifications.add(message, 0);
     return;
   }
 
@@ -445,11 +530,55 @@ $(".page.pageDashboard")
   })
   .on(
     "input change",
-    ".badgesPanel .badgeForm input:not(.badgeUserSearch)",
+    ".badgesPanel .badgeName, .badgesPanel .badgeDescription, .badgesPanel .badgeKeepStyle",
     () => {
       updatePreview();
     },
   )
+  .on("input", ".badgesPanel .badgeIconFilter", () => {
+    renderIconGrid();
+  })
+  .on("keydown", ".badgesPanel .badgeIconFilter", (event) => {
+    // enter would submit the form
+    if (event.key === "Enter") event.preventDefault();
+  })
+  .on("click", ".badgesPanel .badgeIconOption", function () {
+    const icon = $(this).attr("data-icon");
+    state.picked.icon =
+      icon === undefined || icon === ""
+        ? undefined
+        : (icon as BadgeInput["icon"]);
+    renderIconGrid();
+    updatePreview();
+  })
+  .on("click", ".badgesPanel button.badgeSwatch", function () {
+    const field = $(this)
+      .closest(".badgeSwatches")
+      .attr("data-field") as ColorField;
+    const value = $(this).attr("data-value");
+    state.picked[field] =
+      value === undefined || value === "" ? undefined : value;
+    renderSwatches(field);
+    updatePreview();
+  })
+  .on("input", ".badgesPanel .badgeCustomColor", function () {
+    const swatch = $(this).closest(".badgeSwatch");
+    const field = swatch
+      .closest(".badgeSwatches")
+      .attr("data-field") as ColorField;
+    const value = String($(this).val());
+    state.picked[field] = value;
+    // update in place, re-rendering would close the native colour dialog
+    swatch.siblings().removeClass("active");
+    swatch.addClass("active").find("span").css("background", value);
+    updatePreview();
+  })
+  .on("change", ".badgesPanel .badgeCustomColor", function () {
+    const field = $(this)
+      .closest(".badgeSwatches")
+      .attr("data-field") as ColorField;
+    renderSwatches(field);
+  })
   .on("submit", ".badgesPanel .badgeForm", (event) => {
     event.preventDefault();
     void save();

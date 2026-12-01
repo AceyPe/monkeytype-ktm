@@ -415,13 +415,117 @@
         }
       }
 
-      .badgeFormRow {
+      .badgePicker {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.75rem;
+        gap: 0.5rem;
 
-        @media (max-width: 700px) {
-          grid-template-columns: 1fr;
+        .badgePickerHeader {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 1rem;
+
+          span {
+            color: var(--sub-color);
+            font-size: 0.9rem;
+          }
+
+          .badgeIconFilter {
+            max-width: 12rem;
+            padding: 0.35em 0.6em;
+            font-size: 0.85rem;
+          }
+        }
+      }
+
+      .badgeIconGrid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(2.5rem, 1fr));
+        gap: 0.35rem;
+        max-height: 11rem;
+        overflow-y: auto;
+        padding: 0.35rem;
+        background: var(--bg-color);
+        border-radius: var(--roundness);
+
+        .empty {
+          grid-column: 1 / -1;
+          background: none;
+          padding: 1rem;
+        }
+      }
+
+      .badgeIconOption {
+        display: grid;
+        place-items: center;
+        // the global button style packs the grid to the top left
+        place-content: center;
+        aspect-ratio: 1;
+        padding: 0;
+        font-size: 1rem;
+        background: transparent;
+        color: var(--sub-color);
+
+        &:hover {
+          color: var(--text-color);
+        }
+
+        &.active {
+          background: var(--main-color);
+          color: var(--bg-color);
+        }
+      }
+
+      .badgeSwatches {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+      }
+
+      .badgeSwatch {
+        position: relative;
+        display: grid;
+        place-items: center;
+        // let the colour fill the swatch, the global button style would
+        // shrink the empty colour block to nothing
+        place-content: stretch;
+        width: 2.25rem;
+        height: 2.25rem;
+        padding: 0.2rem;
+        border-radius: var(--roundness);
+        background: var(--bg-color);
+        cursor: pointer;
+
+        span {
+          display: grid;
+          place-items: center;
+          width: 100%;
+          height: 100%;
+          border-radius: calc(var(--roundness) / 1.5);
+          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+          color: var(--sub-color);
+          font-size: 0.8rem;
+        }
+
+        &.custom span {
+          color: #fff;
+          text-shadow: 0 0 2px #000;
+        }
+
+        &.active {
+          outline: 0.15rem solid var(--main-color);
+        }
+
+        // the native colour input sits invisibly over the swatch
+        input[type="color"] {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          opacity: 0;
+          cursor: pointer;
+          border: none;
+          padding: 0;
         }
       }
 
