@@ -128,6 +128,7 @@ export async function show(): Promise<void> {
   const latest = await getLatest();
   if (latest === null) return;
   if (latest.length === 0) {
+    Alerts.setPSAs([]);
     clearMemory();
     return;
   }
@@ -155,8 +156,6 @@ export async function show(): Promise<void> {
       );
     }
 
-    Alerts.addPSA(psa.message, psa.level ?? -1);
-
     if (localmemory.includes(psa._id) && !(psa.sticky ?? false)) {
       return;
     }
@@ -172,6 +171,10 @@ export async function show(): Promise<void> {
       true,
     );
   });
+
+  Alerts.setPSAs(
+    latest.map((psa) => ({ message: psa.message, level: psa.level ?? -1 })),
+  );
 }
 
 AuthEvent.subscribe((event) => {

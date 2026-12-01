@@ -10,4 +10,10 @@ export default s.router(psasContract, {
     middleware: [recordClientVersion()],
     handler: async (r) => callController(PsaController.getPsas)(r),
   },
+  create: {
+    handler: async (r) => callController(PsaController.createPsa)(r),
+  },
+  delete: {
+    handler: async (r) => callController(PsaController.deletePsa)(r),
+  },
 });

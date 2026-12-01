@@ -22,6 +22,10 @@
           <i class="fas fa-question"></i>
           FAQ
         </button>
+        <button data-section="announcements">
+          <i class="fas fa-bullhorn"></i>
+          announcements
+        </button>
       </div>
     </div>
     <div class="mainContent">
@@ -99,6 +103,50 @@
             add question
           </button>
         </div>
+      </div>
+      <div class="sectionPanel announcementsPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">Announcements</div>
+          </div>
+        </div>
+        <form class="announcementForm">
+          <label>
+            <span>message</span>
+            <textarea
+              class="announcementMessage"
+              maxlength="1000"
+              rows="3"
+              placeholder="Shown to everyone under the bell in the top bar"
+            ></textarea>
+          </label>
+          <div class="announcementOptions">
+            <label>
+              <span>style</span>
+              <select class="announcementLevel">
+                <option value="0">notice</option>
+                <option value="1" selected>highlight</option>
+                <option value="-1">important</option>
+              </select>
+            </label>
+            <label class="checkbox">
+              <input type="checkbox" class="announcementSticky" />
+              <span>sticky (banner can't be dismissed)</span>
+            </label>
+            <button type="submit" class="announcementPublishButton">
+              <i class="fas fa-paper-plane"></i>
+              publish
+            </button>
+          </div>
+        </form>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="announcementsList"></div>
       </div>
       <div class="sectionPanel usersPanel hidden">
         <div class="sectionHeader">

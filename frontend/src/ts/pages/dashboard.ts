@@ -36,6 +36,7 @@ import {
 import * as DB from "../db";
 import * as DashboardAnalytics from "../elements/dashboard-analytics";
 import * as DashboardFaq from "../elements/dashboard-faq";
+import * as DashboardAnnouncements from "../elements/dashboard-announcements";
 
 const DashboardSectionSchema = z.enum([
   "contests",
@@ -43,6 +44,7 @@ const DashboardSectionSchema = z.enum([
   "users",
   "analytics",
   "faq",
+  "announcements",
 ]);
 type DashboardSection = z.infer<typeof DashboardSectionSchema>;
 type ContestKind = ContestLeaderboardModal.ContestKind;
@@ -678,9 +680,13 @@ function updateContent(): void {
     .find(".analyticsPanel")
     .toggleClass("hidden", state.section !== "analytics");
   pageElement.find(".faqPanel").toggleClass("hidden", state.section !== "faq");
+  pageElement
+    .find(".announcementsPanel")
+    .toggleClass("hidden", state.section !== "announcements");
 
-  // the FAQ panel renders itself, see elements/dashboard-faq
-  if (state.section === "faq") return;
+  // these panels render themselves, see elements/dashboard-faq and
+  // elements/dashboard-announcements
+  if (state.section === "faq" || state.section === "announcements") return;
 
   if (state.section === "analytics") {
     const analytics = state.analytics;
@@ -1169,6 +1175,9 @@ pageElement.on("click", ".sectionButtons button", function () {
   if (section === "faq") {
     void DashboardFaq.load();
   }
+  if (section === "announcements") {
+    void DashboardAnnouncements.load();
+  }
 });
 
 pageElement.on("change", ".analyticsRange", function () {
@@ -1406,6 +1415,11 @@ export const page = new PageWithUrlParams({
 
     if (state.section === "faq") {
       await DashboardFaq.load();
+      return;
+    }
+
+    if (state.section === "announcements") {
+      await DashboardAnnouncements.load();
       return;
     }
 

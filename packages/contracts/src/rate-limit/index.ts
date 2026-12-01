@@ -120,6 +120,16 @@ export const limits = {
     max: 60,
   },
 
+  psaAdd: {
+    window: "hour",
+    max: 60,
+  },
+
+  psaRemove: {
+    window: "hour",
+    max: 60,
+  },
+
   contestsGet: {
     window: "hour",
     max: 60,

@@ -172,6 +172,133 @@
       }
     }
 
+    .announcementsPanel {
+      .announcementForm {
+        background: var(--sub-alt-color);
+        border-radius: var(--roundness);
+        padding: 1.25rem;
+        display: grid;
+        gap: 0.75rem;
+
+        label {
+          display: grid;
+          gap: 0.35rem;
+
+          span {
+            color: var(--sub-color);
+            font-size: 0.9rem;
+          }
+
+          &.checkbox {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+          }
+        }
+
+        textarea {
+          width: 100%;
+          resize: vertical;
+          min-height: 5em;
+        }
+
+        .announcementOptions {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: end;
+          gap: 1rem;
+        }
+
+        .announcementPublishButton {
+          margin-left: auto;
+          display: inline-flex;
+          align-items: center;
+          gap: 0.5em;
+          padding: 0.5em 1em;
+
+          &:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+          }
+        }
+      }
+
+      .announcementsList {
+        display: grid;
+        gap: 1rem;
+
+        &.hidden {
+          display: none;
+        }
+
+        .empty {
+          color: var(--sub-color);
+          padding: 2rem;
+          text-align: center;
+          background: var(--sub-alt-color);
+          border-radius: var(--roundness);
+        }
+      }
+
+      .announcementCard {
+        background: var(--sub-alt-color);
+        border-radius: var(--roundness);
+        padding: 1rem 1.25rem;
+        display: grid;
+        grid-template-columns: 0.25rem 1fr auto;
+        align-items: start;
+        gap: 1rem;
+
+        .indicator {
+          align-self: stretch;
+          border-radius: calc(var(--roundness) / 2);
+          background: var(--sub-color);
+
+          &.main {
+            background: var(--main-color);
+          }
+
+          &.error {
+            background: var(--error-color);
+          }
+        }
+
+        .announcementBody {
+          display: grid;
+          gap: 0.5rem;
+          min-width: 0;
+        }
+
+        .announcementMeta {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 0.5rem;
+          color: var(--sub-color);
+          font-size: 0.8rem;
+
+          .tag {
+            background: var(--bg-color);
+            border-radius: calc(var(--roundness) / 2);
+            padding: 0.1em 0.5em;
+          }
+        }
+
+        .announcementText {
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+        }
+
+        .announcementDelete {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.35em;
+          padding: 0.35em 0.65em;
+        }
+      }
+    }
+
     .loading,
     .error {
       color: var(--sub-color);

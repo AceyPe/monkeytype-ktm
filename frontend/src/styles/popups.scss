@@ -1702,23 +1702,12 @@ body.darkMode {
       height: 100%;
       grid-auto-columns: 100%;
     }
-    .accountAlerts > .title,
-    .notificationHistory > .title,
     .psas > .title {
       font-size: 1.25rem;
       margin-bottom: 1rem;
       color: var(--sub-color);
       -webkit-user-select: none;
       user-select: none;
-    }
-    .accountAlerts > .claimAll,
-    .accountAlerts > .deleteAll {
-      font-size: 0.75em;
-      margin-bottom: 1rem;
-      width: 100%;
-      .fas {
-        margin-right: 0.25em;
-      }
     }
     .list {
       display: grid;
@@ -1805,36 +1794,6 @@ body.darkMode {
       grid-template-columns: 0.25rem calc(100% - 0.25rem);
       .body {
         opacity: 1;
-      }
-    }
-    .notificationHistory .list .item {
-      grid-template-areas: "indicator title" "indicator body";
-      grid-template-columns: 0.25rem calc(100% - 0.25rem);
-      .title {
-        font-size: 0.75rem;
-        color: var(--sub-color);
-      }
-      .body {
-        opacity: 1;
-      }
-    }
-    .accountAlerts {
-      .title {
-        display: grid;
-        grid-template-columns: 1fr auto;
-      }
-      .list .item {
-        grid-template-areas: "indicator timestamp buttons" "indicator title buttons" "indicator body buttons";
-        .timestamp {
-          grid-area: timestamp;
-          font-size: 0.6rem;
-          color: var(--sub-color);
-          opacity: 0.5;
-        }
-        .rewards {
-          overflow: hidden;
-          margin-top: 0.35rem;
-        }
       }
     }
   }
