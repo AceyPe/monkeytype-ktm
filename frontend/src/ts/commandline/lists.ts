@@ -116,7 +116,6 @@ export const commands: CommandsSubgroup = {
       "repeatQuotes",
       blindModeCommand,
       "alwaysShowWordsHistory",
-      "singleListCommandLine",
       minSpeedCommand,
       minAccCommand,
       ...MinBurstCommands,

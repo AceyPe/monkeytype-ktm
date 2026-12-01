@@ -1650,6 +1650,8 @@ $(".pageTest").on("click", "#nextTestButton", () => {
 });
 
 $(".pageTest").on("click", "#restartTestButtonWithSameWordset", () => {
+  // a contest attempt always gets fresh words
+  if (ActivePage.isContestPage()) return;
   if (Config.mode === "zen") {
     Notifications.add("Repeat test disabled in zen mode");
     return;
@@ -1738,7 +1740,9 @@ $(".pageTest").on("click", "#testConfig .numbersMode.textButton", () => {
 });
 
 $("header").on("click", "nav #startTestButton, #logo", () => {
-  if (ActivePage.isTypingTestPage()) restart();
+  // on a contest page the link goes to practice instead, restarting here
+  // would mark the test busy and the navigation would be ignored
+  if (ActivePage.get() === "test") restart();
   // Result.showConfetti();
 });
 

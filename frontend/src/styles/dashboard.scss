@@ -1283,6 +1283,48 @@
   display: grid;
   gap: 1rem;
   min-width: min(100%, 32rem);
+  max-width: min(100%, 48rem);
+
+  .contestInfoField {
+    .labelRow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .resetContestInfoButton {
+      font-size: 0.75rem;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 10rem;
+      resize: vertical;
+      font-size: 0.85rem;
+      line-height: 1.4;
+    }
+  }
+
+  .contestInfoHelp {
+    color: var(--sub-color);
+    font-size: 0.75rem;
+
+    summary {
+      cursor: pointer;
+    }
+
+    ul {
+      margin: 0.5rem 0 0;
+      padding-left: 1.25rem;
+      display: grid;
+      gap: 0.25rem;
+    }
+
+    code {
+      color: var(--text-color);
+    }
+  }
 
   .field {
     display: grid;

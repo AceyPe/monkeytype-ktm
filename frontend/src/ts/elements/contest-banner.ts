@@ -16,7 +16,7 @@ export async function showIfContestToday(): Promise<void> {
     <div style="text-align: center">
       <span>
         The marathon has started! Race your way to the top of the leaderboard for exclusive rewards!
-        <a href="/contest" router-link>Compete now</a>
+        <a href="/contest" router-link class="bannerButton">Compete now</a>
       </span>
     </div>
   `;

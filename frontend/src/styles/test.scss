@@ -77,7 +77,17 @@
 .pageTest.contest-mode {
   #testModeHeader,
   #testConfig,
-  #mobileTestConfigButton {
+  #mobileTestConfigButton,
+  // the contest picks the words, so no language switching, repeating the same
+  // words or practising missed ones
+  #testModesNotice button[commands="languages"],
+  #testModesNotice button[commandId="setCustomPolyglotCustom"],
+  // min speed, accuracy and burst are ignored in contests
+  #testModesNotice button[commands="minWpm"],
+  #testModesNotice button[commands="minAcc"],
+  #testModesNotice button[commands="minBurst"],
+  #restartTestButtonWithSameWordset,
+  #practiseWordsButton {
     display: none !important;
   }
 
@@ -85,6 +95,36 @@
     #testTopSection {
       visibility: hidden;
       pointer-events: none;
+    }
+  }
+
+  // opposite the best score, the settings every contest attempt uses
+  .contestModeInfo {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    display: grid;
+    justify-items: start;
+    gap: 0.15rem;
+    max-width: 40%;
+    padding: 0.5rem 0.75rem;
+    pointer-events: none;
+
+    &.hidden {
+      display: none;
+    }
+
+    .contestBestScoreLabel {
+      font-size: 0.75rem;
+      color: var(--sub-color);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .contestModeInfoValue {
+      font-size: 0.9rem;
+      color: var(--text-color);
     }
   }
 
@@ -115,6 +155,16 @@
       font-size: 1.1rem;
       font-variant-numeric: tabular-nums;
       color: var(--main-color);
+    }
+
+    .contestBestScoreDetails {
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--sub-color);
+
+      &:empty {
+        display: none;
+      }
     }
   }
 }
@@ -149,8 +199,18 @@
   }
 
   .contestMoreInfoButton {
-    margin-top: 0.5rem;
+    margin-top: 0.75rem;
+    padding: 0.4rem 1rem;
     font-size: 0.9rem;
+    background: var(--sub-alt-color);
+    color: var(--text-color);
+    border-radius: var(--roundness);
+
+    &:hover,
+    &:focus-visible {
+      background: var(--text-color);
+      color: var(--bg-color);
+    }
   }
 }
 

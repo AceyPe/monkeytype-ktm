@@ -1832,24 +1832,25 @@ body.darkMode {
       margin: 0;
       color: var(--text-color);
     }
-  }
 
-  .contestMoreInfoEligibility p {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1rem;
+    ul {
+      margin: 0;
+      padding-left: 1.25rem;
+    }
 
-    .button {
+    // links written as [label](url) in the dashboard
+    a.button {
       display: inline-flex;
+      margin: 0.25rem 0 0 0.5rem;
       padding: 0.4em 1em;
       text-decoration: none;
     }
-  }
 
-  .contestMoreInfoGreeting {
-    color: var(--main-color);
-    font-size: 1rem;
+    // an opening section without a heading is the greeting
+    > section:first-child:not(:has(h3)) p {
+      color: var(--main-color);
+      font-size: 1rem;
+    }
   }
 
   .contestPrizeList {
@@ -1872,8 +1873,12 @@ body.darkMode {
 
 #contestLeaderboardModal {
   .contestLeaderboardModal.pageLeaderboards {
-    width: min(95vw, 72rem);
-    max-width: min(95vw, 72rem);
+    // as wide as the table needs, up to the screen; past that the table
+    // scrolls inside .tableWrapper instead of being cut off
+    width: max-content;
+    min-width: min(100%, 60rem);
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
     max-height: 90vh;
     padding: 1.25rem 1.5rem 1.5rem;
     overflow: hidden;

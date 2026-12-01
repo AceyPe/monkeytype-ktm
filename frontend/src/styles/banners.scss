@@ -181,6 +181,28 @@
         cursor: pointer;
       }
     }
+    // matches the buttons in the contest countdown bar
+    a.bannerButton {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 0.5em;
+      padding: 0.35rem 0.75rem;
+      border-radius: var(--roundness);
+      background: var(--bg-color);
+      color: var(--main-color);
+      font-weight: 600;
+      text-decoration: none;
+      transition:
+        background 0.125s,
+        color 0.125s;
+
+      &:hover,
+      &:focus-visible {
+        background: var(--text-color);
+        color: var(--bg-color);
+        outline: none;
+      }
+    }
   }
 
   &.focus {

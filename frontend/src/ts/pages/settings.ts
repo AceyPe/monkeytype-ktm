@@ -235,11 +235,6 @@ async function initGroups(): Promise<void> {
     UpdateConfig.setBritishEnglish,
     "button",
   );
-  groups["singleListCommandLine"] = new SettingsGroup(
-    "singleListCommandLine",
-    UpdateConfig.setSingleListCommandLine,
-    "button",
-  );
   groups["capsLockWarning"] = new SettingsGroup(
     "capsLockWarning",
     UpdateConfig.setCapsLockWarning,

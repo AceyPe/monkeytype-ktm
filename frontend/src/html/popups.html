@@ -1353,6 +1353,64 @@
       </div>
       <div class="prizeList"></div>
     </div>
+    <div class="field contestInfoField" data-info="upcoming">
+      <div class="labelRow">
+        <span class="label">"Check details" before the contest starts</span>
+        <button type="button" class="textButton resetContestInfoButton">
+          reset to default
+        </button>
+      </div>
+      <textarea name="upcomingInfo" rows="8" maxlength="10000"></textarea>
+      <span class="hint">Opened from the countdown bar at the top.</span>
+    </div>
+    <div class="field contestInfoField" data-info="active">
+      <div class="labelRow">
+        <span class="label contestActiveInfoLabel">
+          "Check details" while the contest runs
+        </span>
+        <button type="button" class="textButton resetContestInfoButton">
+          reset to default
+        </button>
+      </div>
+      <textarea name="activeInfo" rows="8" maxlength="10000"></textarea>
+      <span class="hint contestActiveInfoHint">
+        Opened from "More info" on the contest page.
+      </span>
+    </div>
+    <details class="contestInfoHelp">
+      <summary>How to format the details text</summary>
+      <ul>
+        <li>
+          <code># Heading</code>
+          starts a new section
+        </li>
+        <li>
+          <code>- text</code>
+          is a bullet point
+        </li>
+        <li>a blank line starts a new paragraph</li>
+        <li>
+          <code>**bold**</code>
+          makes text bold
+        </li>
+        <li>
+          <code>[Join IEEE](https://www.ieee.org)</code>
+          is a button that opens the link
+        </li>
+        <li>
+          <code>{name}</code>
+          the member's name,
+          <code>{start}</code>
+          and
+          <code>{end}</code>
+          the contest's start and end,
+          <code>{countdown}</code>
+          a live countdown,
+          <code>{prizes}</code>
+          on its own line lists the prizes above
+        </li>
+      </ul>
+    </details>
     <div class="formError hidden"></div>
     <button type="submit" class="submitButton contestFormSubmitButton">
       create
@@ -1523,88 +1581,8 @@
 <dialog id="contestMoreInfoModal" class="modalWrapper hidden">
   <div class="modal contestMoreInfoModal">
     <div class="title">Contest information</div>
-    <div class="contestMoreInfoBody">
-      <p class="contestMoreInfoGreeting"></p>
-      <section class="contestMoreInfoEligibility">
-        <h3>Eligibility</h3>
-        <p>
-          Become an IEEE Member at least 48 hours before the contest.
-          <a
-            class="button"
-            href="https://www.ieee.org/membership/join/index.html"
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            Join IEEE
-          </a>
-        </p>
-      </section>
-      <section>
-        <h3>Contest Timeframe</h3>
-        <ul>
-          <li>
-            The contest has started, and you are given 24 hours to reach your
-            highest score.
-          </li>
-          <li>
-            Contest ends
-            <span class="contestMoreInfoEndTime"></span>
-            , which is in
-            <span class="contestMoreInfoCountdown"></span>
-            .
-          </li>
-          <li>
-            You can take an unlimited number of runs, and only your highest
-            score will be taken.
-          </li>
-        </ul>
-      </section>
-      <section>
-        <h3>Ranking</h3>
-        <ul>
-          <li>
-            Your rank on the leaderboard is upon your highest Words Per Minute
-            (WPM) score.
-          </li>
-          <li>
-            In case of a tie in WPM scores, the Characters Per Minute (CPM)
-            scores of the same tests break the tie.
-          </li>
-          <li>
-            In case of a tie in both WPM and CPM scores, the Accuracy of the
-            same tests break the tie.
-          </li>
-        </ul>
-      </section>
-      <section>
-        <h3>Top Winners Verification</h3>
-        <ul>
-          <li>
-            If you land on the top 10, we will schedule with you an online 1-1
-            session to verify your typing skills within 2 weeks of the contest
-            conclusion.
-          </li>
-          <li>
-            During the verification sessions, we will ask you to join an online
-            meeting with both your computer and phone, turn on your webcam to
-            show your face, turn on your phone camera to show your hands and
-            keyboard, and turn on screenshare for us to see your screen.
-          </li>
-          <li>
-            In the verification session, you will be granted 30 minutes to reach
-            at least 75% of the WPM score reached in your highest scored run in
-            the contest. If failed to do so, we will take your other highest
-            score in the contest that is up to 25% higher than your highest
-            score in the verification session.
-          </li>
-        </ul>
-      </section>
-      <section>
-        <h3>Prizes</h3>
-        <p>This year's contest prizes are</p>
-        <div class="contestMoreInfoPrizes"></div>
-      </section>
-    </div>
+    <!-- filled from the contest's text, see utils/contest-info.ts -->
+    <div class="contestMoreInfoBody"></div>
     <button type="button" class="textButton contestMoreInfoCloseButton">
       close
     </button>

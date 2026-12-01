@@ -23,6 +23,7 @@ export async function enter(
   ContestMode.apply();
   ContestBestScore.show();
   void ContestBestScore.refresh();
+  $("#contestModeInfo").removeClass("hidden");
   try {
     await ContestClient.startSession();
   } catch (e) {
@@ -49,6 +50,7 @@ export async function leave(): Promise<void> {
   $(".page.pageTest").removeClass("contest-mode");
   ContestMarathonHeader.hide();
   ContestBestScore.hide();
+  $("#contestModeInfo").addClass("hidden");
   ContestMode.restore();
   ManualRestart.set();
   TestLogic.restart({

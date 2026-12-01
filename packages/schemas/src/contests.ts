@@ -27,12 +27,20 @@ export const ContestPrizeSchema = z
   });
 export type ContestPrize = z.infer<typeof ContestPrizeSchema>;
 
+/** Text of a "Check details" popup, empty means the built-in default. */
+export const ContestInfoTextSchema = z.string().max(10_000);
+
 export const ContestSchema = z
   .object({
     _id: IdSchema,
     title: z.string().min(1),
     date: z.number().int().nonnegative(),
     prizes: z.array(ContestPrizeSchema).min(1),
+    // shown from the countdown bar before a contest starts, mini-contests
+    // have no countdown bar so they only use activeInfo
+    upcomingInfo: ContestInfoTextSchema.optional(),
+    // shown on the contest or mini-contest page while it runs
+    activeInfo: ContestInfoTextSchema.optional(),
     createdAt: z.number().int().nonnegative(),
     leaderboardPublic: z.boolean(),
   })

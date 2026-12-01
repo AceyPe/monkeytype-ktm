@@ -1,12 +1,20 @@
 import AnimatedModal from "../utils/animated-modal";
 import { focusWords } from "../test/test-ui";
-import type { Contest } from "@monkeytype/schemas/contests";
+import type { Contest, MiniContest } from "@monkeytype/schemas/contests";
 import {
   formatContestEndUtc,
+  formatContestStartUtc,
   formatMarathonCountdownVerbose,
-  formatPrizeListHtml,
-  getContestRemainingMs,
+  getContestEndMs,
 } from "../utils/contest-marathon";
+import {
+  getContestInfoText,
+  renderContestInfo,
+  type ContestInfoVariant,
+} from "../utils/contest-info";
+
+let countdownTarget: number | null = null;
+let countdownIntervalId: number | undefined;
 
 const modal = new AnimatedModal({
   dialogId: "contestMoreInfoModal",
@@ -27,58 +35,60 @@ const modal = new AnimatedModal({
   },
 });
 
-function getCountdownElement(): HTMLElement | null {
-  return modal.getModal().querySelector(".contestMoreInfoCountdown");
+function updateCountdown(): void {
+  if (countdownTarget === null) return;
+  const text = formatMarathonCountdownVerbose(countdownTarget - Date.now());
+  for (const element of modal
+    .getModal()
+    .querySelectorAll(".contestMoreInfoCountdown")) {
+    element.textContent = text;
+  }
 }
 
-function updateCountdown(contestDate: number): void {
-  const countdownElement = getCountdownElement();
-  if (countdownElement === null) return;
-  countdownElement.textContent = formatMarathonCountdownVerbose(
-    getContestRemainingMs(contestDate),
-  );
+function stopCountdown(): void {
+  window.clearInterval(countdownIntervalId);
+  countdownIntervalId = undefined;
 }
 
-export function updateContestMoreInfoCountdown(contestDate: number): void {
-  if (!modal.isOpen()) return;
-  updateCountdown(contestDate);
+function getVariant(contest: Contest | MiniContest): ContestInfoVariant {
+  if ("slug" in contest) return "mini";
+  return contest.date > Date.now() ? "upcoming" : "active";
 }
 
-function populateModal(contest: Contest, displayName: string): void {
-  const modalElement = modal.getModal();
-  const greetingElement = modalElement.querySelector(
-    ".contestMoreInfoGreeting",
-  );
-  if (greetingElement !== null) {
-    greetingElement.textContent = `Welcome to the IEEE Keyboard Typing Marathon, ${displayName}!`;
-  }
+function populateModal(contest: Contest | MiniContest, name: string): void {
+  const variant = getVariant(contest);
+  // before the start it counts down to the start, after that to the end
+  countdownTarget =
+    variant === "upcoming" ? contest.date : getContestEndMs(contest.date);
 
-  const endTimeElement = modalElement.querySelector(".contestMoreInfoEndTime");
-  if (endTimeElement !== null) {
-    endTimeElement.textContent = formatContestEndUtc(contest.date);
+  const body = modal.getModal().querySelector(".contestMoreInfoBody");
+  if (body !== null) {
+    body.innerHTML = renderContestInfo(getContestInfoText(contest, variant), {
+      name,
+      start: formatContestStartUtc(contest.date),
+      end: formatContestEndUtc(contest.date),
+      prizes: contest.prizes,
+    });
   }
-
-  const prizesElement = modalElement.querySelector(".contestMoreInfoPrizes");
-  if (prizesElement !== null) {
-    prizesElement.innerHTML = formatPrizeListHtml(contest.prizes);
-  }
-
-  updateCountdown(contest.date);
+  updateCountdown();
 }
 
 export async function show(
-  contest: Contest,
+  contest: Contest | MiniContest,
   displayName: string,
 ): Promise<void> {
   populateModal(contest, displayName);
+  stopCountdown();
+  countdownIntervalId = window.setInterval(updateCountdown, 1000);
   await modal.show({
     afterAnimation: async () => {
-      updateCountdown(contest.date);
+      updateCountdown();
     },
   });
 }
 
 export async function hide(): Promise<void> {
+  stopCountdown();
   await modal.hide({
     afterAnimation: async () => {
       focusWords();

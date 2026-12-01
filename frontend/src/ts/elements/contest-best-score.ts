@@ -5,16 +5,19 @@ import { getTodaysContest } from "../utils/contest-today";
 
 const element = $("#contestBestScore");
 const valueElement = element.find(".contestBestScoreValue");
-
-function formatBestScore(summary: ContestResultSummary | null): string {
-  if (summary === null) {
-    return "—";
-  }
-  return `${summary.wpm} wpm`;
-}
+const detailsElement = element.find(".contestBestScoreDetails");
 
 function render(summary: ContestResultSummary | null): void {
-  valueElement.text(formatBestScore(summary));
+  if (summary === null) {
+    valueElement.text("—");
+    detailsElement.text("");
+    return;
+  }
+  valueElement.text(`${summary.wpm} wpm`);
+  // cpm is characters per minute, the same 5 characters per word as wpm
+  detailsElement.text(
+    `${Math.round(summary.acc)}% acc · ${Math.round(summary.wpm * 5)} cpm`,
+  );
 }
 
 export async function refresh(): Promise<void> {

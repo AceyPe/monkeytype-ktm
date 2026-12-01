@@ -35,6 +35,11 @@ import {
   type AnalyticsRange,
 } from "@monkeytype/contracts/analytics";
 import * as DB from "../db";
+import {
+  DEFAULT_CONTEST_INFO,
+  getContestInfoText,
+  type ContestInfoVariant,
+} from "../utils/contest-info";
 import { getAccountClaimsFromStoredToken } from "../firebase";
 import * as DashboardAnalytics from "../elements/dashboard-analytics";
 import * as DashboardFaq from "../elements/dashboard-faq";
@@ -883,6 +888,66 @@ function getContestFormModal(): JQuery {
   return $(contestFormModal.getModal());
 }
 
+/** Which popup text each details box holds for this kind of contest. */
+function getContestInfoVariants(kind: ContestKind): {
+  upcoming: ContestInfoVariant | null;
+  active: ContestInfoVariant;
+} {
+  // mini-contests have no countdown bar, so only the page popup
+  return kind === "miniContest"
+    ? { upcoming: null, active: "mini" }
+    : { upcoming: "upcoming", active: "active" };
+}
+
+function fillContestInfoFields(contest?: Contest): void {
+  const modal = getContestFormModal();
+  const variants = getContestInfoVariants(contestFormState.kind);
+  const isMini = contestFormState.kind === "miniContest";
+
+  modal
+    .find(".contestInfoField[data-info='upcoming']")
+    .toggleClass("hidden", variants.upcoming === null);
+  modal
+    .find(".contestActiveInfoLabel")
+    .text(
+      isMini
+        ? '"Check details" on the mini-contest page'
+        : '"Check details" while the contest runs',
+    );
+  modal
+    .find(".contestActiveInfoHint")
+    .text(
+      isMini
+        ? 'Opened from "More info" on the mini-contest page.'
+        : 'Opened from "More info" on the contest page.',
+    );
+
+  const fill = (name: string, variant: ContestInfoVariant | null): void => {
+    if (variant === null) return;
+    modal
+      .find(`textarea[name='${name}']`)
+      .val(
+        contest === undefined
+          ? DEFAULT_CONTEST_INFO[variant]
+          : getContestInfoText(contest, variant),
+      );
+  };
+  fill("upcomingInfo", variants.upcoming);
+  fill("activeInfo", variants.active);
+}
+
+/** Unchanged defaults are saved empty, so later default edits still apply. */
+function readContestInfoField(
+  name: string,
+  variant: ContestInfoVariant | null,
+): string | undefined {
+  if (variant === null) return undefined;
+  const value = getContestFormModal()
+    .find(`textarea[name='${name}']`)
+    .val() as string;
+  return value.trim() === DEFAULT_CONTEST_INFO[variant].trim() ? "" : value;
+}
+
 function resetContestForm(): void {
   const form = contestFormModal.getModal();
   if (form instanceof HTMLFormElement) {
@@ -892,6 +957,7 @@ function resetContestForm(): void {
   const prizeList = modal.find(".prizeList");
   prizeList.empty();
   prizeList.append(createPrizeRow());
+  fillContestInfoFields();
   modal.find(".formError").addClass("hidden").text("");
 }
 
@@ -911,6 +977,7 @@ function populateContestForm(contest: Contest): void {
   for (const prize of contest.prizes) {
     prizeList.append(createPrizeRow(prize));
   }
+  fillContestInfoFields(contest);
 
   modal.find(".formError").addClass("hidden").text("");
 }
@@ -986,6 +1053,17 @@ const contestFormModal = new AnimatedModal({
   setup: async (modalEl): Promise<void> => {
     $(modalEl).on("click", ".addPrizeButton", () => {
       $(modalEl).find(".prizeList").append(createPrizeRow());
+    });
+
+    $(modalEl).on("click", ".resetContestInfoButton", function () {
+      const field = $(this).closest(".contestInfoField");
+      const variants = getContestInfoVariants(contestFormState.kind);
+      const variant =
+        field.attr("data-info") === "upcoming"
+          ? variants.upcoming
+          : variants.active;
+      if (variant === null) return;
+      field.find("textarea").val(DEFAULT_CONTEST_INFO[variant]);
     });
 
     $(modalEl).on("click", ".removePrizeButton", function () {
@@ -1073,7 +1151,14 @@ async function submitContestForm(event: {
   errorEl.addClass("hidden").text("");
   modal.find(".contestFormSubmitButton").prop("disabled", true);
 
-  const body = { title, date, prizes };
+  const variants = getContestInfoVariants(contestFormState.kind);
+  const body = {
+    title,
+    date,
+    prizes,
+    upcomingInfo: readContestInfoField("upcomingInfo", variants.upcoming),
+    activeInfo: readContestInfoField("activeInfo", variants.active),
+  };
   const { kind, mode, contestId } = contestFormState;
   const api = Ape[kind === "miniContest" ? "miniContests" : "contests"];
   const response =

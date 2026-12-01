@@ -58,11 +58,14 @@ export function formatMarathonCountdownVerbose(remainingMs: number): string {
   }
 
   const totalSeconds = Math.floor(remainingMs / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
+  // days only show up when counting down to a contest that hasn't started
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
 
   const parts: string[] = [
+    ...(days > 0 ? [`${days} ${days === 1 ? "day" : "days"}`] : []),
     `${hours} ${hours === 1 ? "hour" : "hours"}`,
     `${minutes} ${minutes === 1 ? "minute" : "minutes"}`,
     `${seconds} ${seconds === 1 ? "second" : "seconds"}`,
@@ -70,6 +73,10 @@ export function formatMarathonCountdownVerbose(remainingMs: number): string {
 
   const lastPart = parts.pop();
   return `${parts.join(", ")}, and ${lastPart}`;
+}
+
+export function formatContestStartUtc(contestDate: number): string {
+  return `${format(new UTCDateMini(contestDate), "d MMM yyyy, HH:mm")} UTC`;
 }
 
 export function formatContestEndUtc(contestDate: number): string {

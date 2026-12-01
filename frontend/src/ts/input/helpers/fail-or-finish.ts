@@ -1,4 +1,5 @@
 import Config from "../../config";
+import * as ActivePage from "../../states/active-page";
 import { whorf } from "../../utils/misc";
 
 /**
@@ -14,6 +15,8 @@ export function checkIfFailedDueToMinBurst(options: {
   lastBurst: number | null;
 }): boolean {
   const { testInputWithData, currentWord, lastBurst } = options;
+  // personal fail conditions don't apply to contest attempts
+  if (ActivePage.isContestPage()) return false;
   if (Config.minBurst !== "off" && lastBurst !== null) {
     let wordLength: number;
     if (Config.mode === "zen") {

@@ -2,6 +2,7 @@
 //https://stackoverflow.com/questions/29971898/how-to-create-an-accurate-timer-in-javascript
 
 import Config, * as UpdateConfig from "../config";
+import * as ActivePage from "../states/active-page";
 import * as CustomText from "./custom-text";
 import * as TimerProgress from "./timer-progress";
 import * as LiveWpm from "./live-speed";
@@ -137,7 +138,11 @@ function checkIfFailed(
   TestInput.pushKeypressesToHistory();
   TestInput.pushErrorToHistory();
   TestInput.pushAfkToHistory();
+  // contest attempts run on the same rules for everyone, personal fail
+  // conditions don't apply there
+  const contest = ActivePage.isContestPage();
   if (
+    !contest &&
     Config.minWpm === "custom" &&
     wpmAndRaw.wpm < Config.minWpmCustomSpeed &&
     TestState.activeWordIndex > 3
@@ -148,7 +153,7 @@ function checkIfFailed(
     TimerEvent.dispatch("fail", "min speed");
     return true;
   }
-  if (Config.minAcc === "custom" && acc < Config.minAccCustom) {
+  if (!contest && Config.minAcc === "custom" && acc < Config.minAccCustom) {
     if (timer !== null) clearTimeout(timer);
     SlowTimer.clear();
     slowTimerCount = 0;

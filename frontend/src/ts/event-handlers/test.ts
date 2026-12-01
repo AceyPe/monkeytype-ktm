@@ -1,6 +1,7 @@
 import * as Commandline from "../commandline/commandline";
 import * as CustomWordAmount from "../modals/custom-word-amount";
 import Config from "../config";
+import * as ActivePage from "../states/active-page";
 import * as DB from "../db";
 import * as EditResultTagsModal from "../modals/edit-result-tags";
 import * as MobileTestConfigModal from "../modals/mobile-test-config";
@@ -91,6 +92,7 @@ $(".pageTest").on("click", "#testConfig .customText .textButton", () => {
 });
 
 $(".pageTest").on("click", "#practiseWordsButton", () => {
+  if (ActivePage.isContestPage()) return;
   if (Config.mode === "zen") {
     Notifications.add("Practice words is unsupported in zen mode", 0);
     return;

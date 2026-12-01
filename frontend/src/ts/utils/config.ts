@@ -46,6 +46,11 @@ function replaceLegacyValues(
     configObj.quickRestart = "tab";
   }
 
+  // the setting was removed, everyone gets the single list now
+  if (configObj.singleListCommandLine === "manual") {
+    configObj.singleListCommandLine = "on";
+  }
+
   if (typeof configObj.smoothCaret === "boolean") {
     configObj.smoothCaret = configObj.smoothCaret ? "medium" : "off";
   }

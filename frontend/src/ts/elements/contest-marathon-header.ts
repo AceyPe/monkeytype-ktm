@@ -32,7 +32,6 @@ function updateCountdownDisplay(): void {
   const remainingMs = getContestRemainingMs(activeContest.date);
   const formatted = formatMarathonCountdown(remainingMs);
   countdownElement.text(formatted);
-  ContestMoreInfoModal.updateContestMoreInfoCountdown(activeContest.date);
 }
 
 function startCountdown(): void {
