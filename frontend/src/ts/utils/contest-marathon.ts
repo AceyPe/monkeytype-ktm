@@ -76,23 +76,23 @@ export function formatMarathonCountdownVerbose(remainingMs: number): string {
 }
 
 export function formatContestStartUtc(contestDate: number): string {
-  return `${format(new UTCDateMini(contestDate), "d MMM yyyy, HH:mm")} UTC`;
+  return `${format(new UTCDateMini(contestDate), "EEEE, d MMM yyyy, HH:mm")} UTC`;
 }
 
 export function formatContestEndUtc(contestDate: number): string {
   const end = new UTCDateMini(getContestEndMs(contestDate));
-  return `${format(end, "d MMM yyyy")}, 23:59:59 UTC`;
+  return `${format(end, "EEEE, d MMM yyyy")}, 23:59:59 UTC`;
 }
 
 /** Returns escaped HTML, a position can be free text set by an admin. */
 export function formatPrizeRange(
   fromPosition: ContestPrize["fromPosition"],
-  toPosition?: number,
+  toPosition?: ContestPrize["toPosition"],
 ): string {
   if (toPosition === undefined || toPosition === fromPosition) {
     return escapeHtml(String(fromPosition));
   }
-  return `${escapeHtml(String(fromPosition))}–${toPosition}`;
+  return `${escapeHtml(String(fromPosition))}–${escapeHtml(String(toPosition))}`;
 }
 
 export function formatPrizeListHtml(prizes: ContestPrize[]): string {

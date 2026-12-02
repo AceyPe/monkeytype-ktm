@@ -176,6 +176,13 @@
     display: none;
   }
 
+  // matches the "Practice Mode" title of the practice page
+  .contestModeTitle {
+    margin-bottom: 0.35rem;
+    font-size: 1.5rem;
+    color: var(--main-color);
+  }
+
   .contestMarathonTitle {
     font-size: 1.1rem;
     color: var(--sub-color);
@@ -276,14 +283,25 @@
       margin-top: 0.4rem;
       padding: 0.25em 0.9em;
       border-radius: var(--roundness);
-      background: var(--main-color);
+      // theme colors flowing slowly across the button
+      background: linear-gradient(
+        120deg,
+        var(--main-color),
+        color-mix(in srgb, var(--main-color) 55%, var(--text-color)),
+        var(--caret-color),
+        color-mix(in srgb, var(--main-color) 60%, var(--error-color)),
+        var(--main-color)
+      );
+      background-size: 300% 300%;
       color: var(--bg-color);
       font-size: 1.3rem;
       font-weight: bold;
       line-height: 1.25;
       text-decoration: none;
       text-wrap: balance;
-      animation: marathonCalloutPulse 2000ms ease-in-out infinite;
+      animation:
+        marathonCalloutPulse 2000ms ease-in-out infinite,
+        marathonCalloutColors 8s ease-in-out infinite;
       transition:
         background 0.125s,
         color 0.125s;

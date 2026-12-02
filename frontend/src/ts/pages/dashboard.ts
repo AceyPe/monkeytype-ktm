@@ -109,7 +109,7 @@ function updateDashboardUrlParams(): void {
     tab: state.section,
   };
   if (state.section === "analytics") {
-    if (state.analytics.range !== "28daysAgo") {
+    if (state.analytics.range !== "allTime") {
       params.range = state.analytics.range;
     }
     if (state.analytics.limits.countries !== 10) {
@@ -151,7 +151,7 @@ const state = {
     sectionFilter: "",
   },
   analytics: {
-    range: "28daysAgo" as AnalyticsRange,
+    range: "allTime" as AnalyticsRange,
     limits: {
       countries: 10,
       pages: 10,
@@ -497,12 +497,12 @@ function getDeleteContestConfirmPhrase(
 /** Returns escaped HTML, a position can be free text. */
 function formatPrizeRange(
   fromPosition: ContestPrize["fromPosition"],
-  toPosition?: number,
+  toPosition?: ContestPrize["toPosition"],
 ): string {
   if (toPosition === undefined || toPosition === fromPosition) {
     return escapeHtml(String(fromPosition));
   }
-  return `${escapeHtml(String(fromPosition))}–${toPosition}`;
+  return `${escapeHtml(String(fromPosition))}–${escapeHtml(String(toPosition))}`;
 }
 
 function updateSectionButtons(): void {
@@ -1051,7 +1051,7 @@ function createPrizeRow(prize?: ContestPrize): HTMLElement {
     </label>
     <label>
       to position (optional)
-      <input type="number" min="1" step="1" class="toPosition" />
+      <input type="text" maxlength="100" class="toPosition" />
     </label>
     <label>
       reward
@@ -1286,22 +1286,22 @@ function readPrizesFromForm(): CreateContestRequest["prizes"] | string {
     const reward = ($(this).find(".reward").val() as string).trim();
 
     // a whole number is a rank, anything else is kept as written
-    const fromText = fromRaw.trim();
-    const fromPosition = /^[1-9]\d*$/.test(fromText)
-      ? Number(fromText)
-      : fromText;
-    const toPosition = toRaw.trim() === "" ? undefined : Number(toRaw);
+    const toRank = (text: string): number | string =>
+      /^[1-9]\d*$/.test(text) ? Number(text) : text;
+    const fromPosition = toRank(fromRaw.trim());
+    const toText = toRaw.trim();
+    const toPosition = toText === "" ? undefined : toRank(toText);
 
     if (fromPosition === "") {
       invalid = true;
       return;
     }
 
+    // ranks must not go backwards, free text is not compared
     if (
-      toPosition !== undefined &&
-      (!Number.isInteger(toPosition) ||
-        toPosition < 1 ||
-        (typeof fromPosition === "number" && toPosition < fromPosition))
+      typeof fromPosition === "number" &&
+      typeof toPosition === "number" &&
+      toPosition < fromPosition
     ) {
       invalid = true;
       return;
@@ -1715,7 +1715,17 @@ pageElement.on("click", ".userActionsButton", function (event) {
   const isOpen = !menu.hasClass("hidden");
   closeUserActionsMenus();
   if (!isOpen) {
-    menu.removeClass("hidden");
+    menu.removeClass("hidden openUp");
+    const rect = menu[0]?.getBoundingClientRect();
+    const buttonTop = this.getBoundingClientRect().top;
+    // flip up when it would leave the window and there is room above
+    if (
+      rect !== undefined &&
+      rect.bottom > window.innerHeight &&
+      buttonTop > rect.height
+    ) {
+      menu.addClass("openUp");
+    }
   }
 });
 

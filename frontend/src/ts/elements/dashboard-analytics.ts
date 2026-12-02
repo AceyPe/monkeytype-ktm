@@ -17,7 +17,7 @@ import type {
   SiteStats,
 } from "@monkeytype/contracts/analytics";
 import * as ThemeColors from "./theme-colors";
-import { blendTwoHexColors } from "../utils/colors";
+import { blendTwoHexColors, hexToRgb } from "../utils/colors";
 
 Chart.register(
   ArcElement,
@@ -235,8 +235,23 @@ function tableCard(options: {
   </section>`;
 }
 
+// colors closer than this (RGB distance) read as the same slice
+const MIN_SLICE_COLOR_DISTANCE = 48;
+
+function colorDistance(a: string, b: string): number {
+  const rgbA = hexToRgb(a);
+  const rgbB = hexToRgb(b);
+  if (rgbA === undefined || rgbB === undefined) return a === b ? 0 : Infinity;
+  return Math.hypot(rgbA.r - rgbB.r, rgbA.g - rgbB.g, rgbA.b - rgbB.b);
+}
+
+/**
+ * Theme colors for chart slices, without near duplicates: many themes use the
+ * same color for main and caret (or error and colorful error), which made
+ * neighbouring slices such as Student and Graduate Student Member identical.
+ */
 function chartPalette(colors: ThemePalette): string[] {
-  return [
+  const candidates = [
     colors.main,
     colors.text,
     colors.caret,
@@ -247,7 +262,23 @@ function chartPalette(colors: ThemePalette): string[] {
     blendTwoHexColors(colors.main, colors.sub, 0.4),
     blendTwoHexColors(colors.text, colors.error, 0.45),
     blendTwoHexColors(colors.caret, colors.main, 0.5),
+    blendTwoHexColors(colors.main, colors.error, 0.5),
+    blendTwoHexColors(colors.sub, colors.error, 0.5),
+    blendTwoHexColors(colors.main, colors.bg, 0.45),
+    blendTwoHexColors(colors.sub, colors.bg, 0.4),
   ];
+
+  const palette: string[] = [];
+  for (const candidate of candidates) {
+    if (
+      palette.every(
+        (color) => colorDistance(color, candidate) >= MIN_SLICE_COLOR_DISTANCE,
+      )
+    ) {
+      palette.push(candidate);
+    }
+  }
+  return palette.length > 0 ? palette : [colors.main];
 }
 
 function displayUserType(value: string): string {

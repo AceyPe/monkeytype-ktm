@@ -1074,10 +1074,28 @@
 
       .usersTable {
         width: 100%;
-        border-collapse: collapse;
+        // no overflow: hidden for the rounded corners, it cut off the
+        // actions menu of the last rows; the corner cells are rounded instead
+        border-collapse: separate;
+        border-spacing: 0;
         background: var(--sub-alt-color);
         border-radius: var(--roundness);
-        overflow: hidden;
+
+        thead tr:first-child th:first-child {
+          border-top-left-radius: var(--roundness);
+        }
+
+        thead tr:first-child th:last-child {
+          border-top-right-radius: var(--roundness);
+        }
+
+        tbody tr:last-child td:first-child {
+          border-bottom-left-radius: var(--roundness);
+        }
+
+        tbody tr:last-child td:last-child {
+          border-bottom-right-radius: var(--roundness);
+        }
 
         th,
         td {
@@ -1091,7 +1109,8 @@
           font-weight: normal;
         }
 
-        tbody tr:nth-child(even) {
+        // on the cells, a row background can't follow the rounded corners
+        tbody tr:nth-child(even) td {
           background: var(--bg-color);
         }
 
@@ -1154,6 +1173,12 @@
 
             &.hidden {
               display: none;
+            }
+
+            // opened above the button when there is no room below it
+            &.openUp {
+              top: auto;
+              bottom: calc(100% + 0.35rem);
             }
 
             button {

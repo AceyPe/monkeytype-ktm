@@ -77,7 +77,8 @@
     padding: 0.15rem 0.6rem;
     border-radius: var(--roundness);
     background: var(--bg-color);
-    color: var(--main-color);
+    // the gray of the navbar labels
+    color: var(--sub-color);
     font-size: 0.9rem;
     font-weight: 600;
     line-height: 1.15rem;
@@ -98,6 +99,13 @@
   // the button is centred instead
   .contestUpcomingDetails.contestUpcomingButton {
     padding-top: 0.15rem;
+  }
+
+  // "Check details" and "Register" side by side at the same width
+  a.contestUpcomingDetails,
+  a.contestUpcomingRegister {
+    justify-content: center;
+    min-width: 7.5rem;
   }
 
   // shown instead of "Register" once the user registered, not clickable

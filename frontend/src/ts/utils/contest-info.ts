@@ -8,7 +8,8 @@ import { escapeHtml, formatPrizeListHtml } from "./contest-marathon";
  *   # Heading
  *   - bullet point
  *   a line of text, a blank line starts a new paragraph
- *   **bold** and [Join IEEE](https://www.ieee.org) for a button link
+ *   **bold**, ==green text== and [Join IEEE](https://www.ieee.org) for a
+ *   button link
  *
  * Placeholders: {name} {start} {end} {countdown} {prizes}
  * {prizes} on its own line becomes the contest's prize list.
@@ -97,6 +98,7 @@ const COUNTDOWN_HTML = '<span class="contestMoreInfoCountdown"></span>';
 function renderInline(text: string, context: ContestInfoContext): string {
   let html = escapeHtml(text);
   html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  html = html.replace(/==(.+?)==/g, '<span class="contestInfoMain">$1</span>');
   // only web links, anything else stays as written
   html = html.replace(
     /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,

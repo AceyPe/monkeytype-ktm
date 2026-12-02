@@ -84,7 +84,16 @@
   grid-template-areas:
     "info info"
     "leaderboards leaderboards"
+    "pbsHint pbsHint"
     "pbsTime pbsWords";
+
+  .pbsHint {
+    grid-area: pbsHint;
+    // sits right above the high scores instead of a full grid gap away
+    margin-bottom: -1.25rem;
+    color: var(--sub-color);
+    font-size: 0.85rem;
+  }
 
   .pbsWords {
     grid-area: pbsWords;

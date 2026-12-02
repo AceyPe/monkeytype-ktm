@@ -14,7 +14,7 @@ const AnalyticsLimitSchema = z.number().int().min(1).max(50).default(10);
 
 export const GetAnalyticsQuerySchema = z
   .object({
-    range: AnalyticsRangeSchema.default("28daysAgo"),
+    range: AnalyticsRangeSchema.default("allTime"),
     limitCountries: AnalyticsLimitSchema,
     limitPages: AnalyticsLimitSchema,
     limitLandings: AnalyticsLimitSchema,

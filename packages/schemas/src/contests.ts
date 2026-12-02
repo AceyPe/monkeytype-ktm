@@ -8,14 +8,16 @@ export const ContestPrizeSchema = z
       z.number().int().positive(),
       z.string().trim().min(1).max(100),
     ]),
-    toPosition: z.number().int().positive().optional(),
+    toPosition: z
+      .union([z.number().int().positive(), z.string().trim().min(1).max(100)])
+      .optional(),
     reward: z.string().min(1),
   })
   .strict()
   .superRefine((prize, ctx) => {
     if (
       typeof prize.fromPosition === "number" &&
-      prize.toPosition !== undefined &&
+      typeof prize.toPosition === "number" &&
       prize.toPosition < prize.fromPosition
     ) {
       ctx.addIssue({
