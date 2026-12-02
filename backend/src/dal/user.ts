@@ -384,6 +384,52 @@ export async function getAllUsersForAdmin(
   }));
 }
 
+/** Admin-facing profile data for the given users, keyed by uid. */
+export async function getUsersForAdminByUids(uids: string[]): Promise<
+  Map<
+    string,
+    {
+      displayName: string;
+      email?: string;
+      geocode?: string;
+      grade?: string;
+      status?: string;
+    }
+  >
+> {
+  if (uids.length === 0) return new Map();
+  const users = await getUsersCollection()
+    .find(
+      { uid: { $in: uids } },
+      {
+        projection: {
+          uid: 1,
+          name: 1,
+          email: 1,
+          firstName: 1,
+          lastName: 1,
+          geocode: 1,
+          grade: 1,
+          status: 1,
+        },
+      },
+    )
+    .toArray();
+
+  return new Map(
+    users.map((user) => [
+      user.uid,
+      {
+        displayName: getAdminUserDisplayName(user),
+        email: getAdminDisplayEmail(user),
+        geocode: user.geocode,
+        grade: user.grade,
+        status: user.status,
+      },
+    ]),
+  );
+}
+
 export async function getBadgeHolders(
   badgeId: number,
 ): Promise<{ uid: string; displayName: string; email?: string }[]> {

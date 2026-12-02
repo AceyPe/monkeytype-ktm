@@ -185,6 +185,21 @@ export const limits = {
     max: 120,
   },
 
+  contestRegistrationGet: {
+    window: "minute",
+    max: 60,
+  },
+
+  contestRegister: {
+    window: "hour",
+    max: 30,
+  },
+
+  contestRegistrationsGet: {
+    window: "minute",
+    max: 60,
+  },
+
   faqGet: {
     window: "minute",
     max: 60,

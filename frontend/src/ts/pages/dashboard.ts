@@ -50,6 +50,7 @@ import * as DashboardAnalytics from "../elements/dashboard-analytics";
 import * as DashboardFaq from "../elements/dashboard-faq";
 import * as DashboardAnnouncements from "../elements/dashboard-announcements";
 import * as DashboardBatchNotes from "../elements/dashboard-batch-notes";
+import * as ContestRegisteredUsersModal from "../modals/contest-registered-users";
 import * as DashboardBadges from "../elements/dashboard-badges";
 import * as DashboardSeo from "../elements/dashboard-seo";
 import * as DashboardAccess from "../states/dashboard-access";
@@ -428,6 +429,20 @@ function getContestsPanel(kind: ContestKind): JQuery {
 }
 
 /** Both panels share the same markup, the surrounding panel tells them apart. */
+/** Only marathon contests are announced in the countdown bar. */
+function getRegisteredUsersButton(contest: Contest | MiniContest): string {
+  if ("slug" in contest) return "";
+  return `
+            <button
+              type="button"
+              class="textButton registeredUsersContestButton"
+              data-contest-id="${contest._id}"
+            >
+              <i class="fas fa-user-check"></i>
+              registered users
+            </button>`;
+}
+
 function getKindOfElement(element: HTMLElement): ContestKind {
   return $(element).closest(".miniContestsPanel").length > 0
     ? "miniContest"
@@ -531,7 +546,7 @@ function renderContestsList(kind: ContestKind): void {
             }</div>
             ${getMiniContestStatusRow(contest)}
           </div>
-          <div class="contestCardActions">${getStartMiniContestButton(contest)}
+          <div class="contestCardActions">${getStartMiniContestButton(contest)}${getRegisteredUsersButton(contest)}
             <button
               type="button"
               class="textButton editContestButton"
@@ -1738,6 +1753,18 @@ pageElement.on("click", ".removeMiniCreatorAction", function () {
 
 pageElement.on("click", ".createContestButton", function () {
   openCreateContestModal(getKindOfElement(this));
+});
+
+pageElement.on("click", ".registeredUsersContestButton", function () {
+  const contestId = $(this).attr("data-contest-id");
+  if (contestId === undefined) return;
+  const contest = findContest("contest", contestId);
+  void ContestRegisteredUsersModal.show(
+    contestId,
+    contest !== undefined
+      ? `Registered users: ${contest.title}`
+      : "Registered users",
+  );
 });
 
 pageElement.on("click", ".editContestButton", function () {

@@ -146,3 +146,31 @@ export function getMiniContestStatus(
   if (now < start) return "scheduled";
   return now < end ? "active" : "ended";
 }
+
+/** IEEE SSO membership status of an active member. */
+export const ACTIVE_IEEE_MEMBER_STATUS = "AC";
+
+export const ContestRegistrationStatusSchema = z
+  .object({
+    registered: z.boolean(),
+  })
+  .strict();
+export type ContestRegistrationStatus = z.infer<
+  typeof ContestRegistrationStatusSchema
+>;
+
+/** A registration joined with the user's current profile data. */
+export const ContestRegisteredUserSchema = z
+  .object({
+    uid: z.string(),
+    displayName: z.string(),
+    email: z.string().optional(),
+    geocode: z.string().optional(),
+    grade: z.string().optional(),
+    status: z.string().optional(),
+    registeredAt: z.number().int().nonnegative(),
+    // false when the user account was removed after registering
+    userFound: z.boolean(),
+  })
+  .strict();
+export type ContestRegisteredUser = z.infer<typeof ContestRegisteredUserSchema>;

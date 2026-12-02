@@ -1967,3 +1967,73 @@ body.darkMode {
     }
   }
 }
+
+#contestRegisteredUsersModal {
+  .modal.contestRegisteredUsersModal {
+    width: max-content;
+    min-width: min(100%, 50rem);
+    max-width: 100%;
+    max-height: 90vh;
+    grid-template-rows: auto minmax(0, 1fr);
+    box-sizing: border-box;
+  }
+
+  .contestRegisteredUsersHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+
+    .contestRegisteredUsersCount {
+      color: var(--sub-color);
+      font-size: 0.9rem;
+    }
+  }
+
+  .loading,
+  .error {
+    color: var(--sub-color);
+    text-align: center;
+    padding: 2rem;
+  }
+
+  .contestRegisteredUsersTableWrapper {
+    overflow: auto;
+    min-height: 0;
+  }
+
+  .contestRegisteredUsersTable {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+
+    th {
+      position: sticky;
+      top: 0;
+      background: var(--bg-color);
+      color: var(--sub-color);
+      font-weight: normal;
+      text-align: left;
+    }
+
+    th,
+    td {
+      padding: 0.5rem 0.75rem;
+      white-space: nowrap;
+    }
+
+    tbody tr:nth-child(odd) td {
+      background: var(--sub-alt-color);
+    }
+
+    .missing {
+      color: var(--sub-color);
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--sub-color);
+      padding: 2rem;
+    }
+  }
+}

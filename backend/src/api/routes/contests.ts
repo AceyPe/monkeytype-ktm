@@ -34,4 +34,16 @@ export default s.router(contestsContract, {
     handler: async (r) =>
       callController(ContestResultController.getContestLeaderboard)(r),
   },
+  getRegistration: {
+    handler: async (r) =>
+      callController(ContestController.getContestRegistration)(r),
+  },
+  register: {
+    handler: async (r) =>
+      callController(ContestController.registerForContest)(r),
+  },
+  getRegisteredUsers: {
+    handler: async (r) =>
+      callController(ContestController.getContestRegisteredUsers)(r),
+  },
 });

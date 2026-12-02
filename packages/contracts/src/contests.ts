@@ -8,6 +8,8 @@ import {
   responseWithData,
 } from "./util/api";
 import {
+  ContestRegisteredUserSchema,
+  ContestRegistrationStatusSchema,
   ContestSchema,
   CreateContestRequestSchema,
   UpdateContestRequestSchema,
@@ -93,6 +95,27 @@ export const GetContestLeaderboardResponseSchema = responseWithData(
 );
 export type GetContestLeaderboardResponse = z.infer<
   typeof GetContestLeaderboardResponseSchema
+>;
+
+export const ContestRegistrationParamsSchema = z.object({
+  contestId: IdSchema,
+});
+export type ContestRegistrationParams = z.infer<
+  typeof ContestRegistrationParamsSchema
+>;
+
+export const GetContestRegistrationResponseSchema = responseWithData(
+  ContestRegistrationStatusSchema,
+);
+export type GetContestRegistrationResponse = z.infer<
+  typeof GetContestRegistrationResponseSchema
+>;
+
+export const GetContestRegisteredUsersResponseSchema = responseWithData(
+  z.array(ContestRegisteredUserSchema),
+);
+export type GetContestRegisteredUsersResponse = z.infer<
+  typeof GetContestRegisteredUsersResponseSchema
 >;
 
 const c = initContract();
@@ -217,6 +240,53 @@ export const contestsContract = c.router(
         authenticationOptions: {
           isPublic: true,
         },
+      }),
+    },
+    getRegistration: {
+      summary: "get contest registration",
+      description:
+        "Check whether the authenticated user is registered for a contest.",
+      method: "GET",
+      path: "/:contestId/registration",
+      pathParams: ContestRegistrationParamsSchema,
+      responses: {
+        200: GetContestRegistrationResponseSchema,
+        404: MonkeyClientError.describe("Contest not found"),
+      },
+      metadata: meta({
+        rateLimit: "contestRegistrationGet",
+      }),
+    },
+    register: {
+      summary: "register for a contest",
+      description:
+        "Register the authenticated user for an upcoming contest. Requires an active IEEE membership.",
+      method: "POST",
+      path: "/:contestId/registration",
+      pathParams: ContestRegistrationParamsSchema,
+      body: c.noBody(),
+      responses: {
+        200: MonkeyResponseSchema,
+        404: MonkeyClientError.describe("Contest not found"),
+        409: MonkeyClientError.describe("Contest already started"),
+      },
+      metadata: meta({
+        rateLimit: "contestRegister",
+      }),
+    },
+    getRegisteredUsers: {
+      summary: "get contest registered users",
+      description: "List the users registered for a contest.",
+      method: "GET",
+      path: "/:contestId/registrations",
+      pathParams: ContestRegistrationParamsSchema,
+      responses: {
+        200: GetContestRegisteredUsersResponseSchema,
+        404: MonkeyClientError.describe("Contest not found"),
+      },
+      metadata: meta({
+        rateLimit: "contestRegistrationsGet",
+        requirePermission: "admin",
       }),
     },
   },
