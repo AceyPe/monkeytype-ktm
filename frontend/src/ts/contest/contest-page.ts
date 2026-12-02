@@ -8,8 +8,6 @@ import * as ModesNotice from "../elements/modes-notice";
 import * as Keymap from "../elements/keymap";
 import * as TestConfig from "../test/test-config";
 import * as ScrollToTop from "../elements/scroll-to-top";
-import * as Notifications from "../elements/notifications";
-import * as Misc from "../utils/misc";
 import * as ContestMode from "./contest-mode";
 import * as ContestClient from "./contest-client";
 import * as ContestMarathonHeader from "../elements/contest-marathon-header";
@@ -25,14 +23,13 @@ export async function enter(
   ContestBestScore.show();
   void ContestBestScore.refresh();
   $("#contestModeInfo").removeClass("hidden");
+  ContestClient.setActive(true);
   try {
     await ContestClient.startSession();
   } catch (e) {
-    Notifications.add(
-      Misc.createErrorMessage(e, "Contest server unavailable"),
-      -1,
-      { important: true },
-    );
+    // TestLogic.restart() below retries via startNewRun() and notifies the
+    // user if that also fails, so only log here to avoid a duplicate toast.
+    console.error("Contest session failed to start", e);
   }
   TestConfig.hide();
   ContestMarathonHeader.show(contest, countdownTitle, endMs);
@@ -47,6 +44,9 @@ export async function enter(
 }
 
 export async function leave(): Promise<void> {
+  // The active page is still "contest" until afterHide resolves, so the
+  // restart below must not request a new contest session on the way out.
+  ContestClient.setActive(false);
   await ContestClient.disconnect();
   $(".page.pageTest").removeClass("contest-mode");
   ContestMarathonHeader.hide();

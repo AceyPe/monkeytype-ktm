@@ -1708,12 +1708,33 @@ body.darkMode {
       height: 100%;
       grid-auto-columns: 100%;
     }
-    .psas > .title {
+    .psas > .title,
+    .batchNotes > .title {
       font-size: 1.25rem;
       margin-bottom: 1rem;
       color: var(--sub-color);
       -webkit-user-select: none;
       user-select: none;
+    }
+    .batchNotes .item .body {
+      display: grid;
+      gap: 0.5rem;
+
+      .name {
+        font-size: 0.85rem;
+      }
+
+      .sectionTitle {
+        color: var(--sub-color);
+        margin-bottom: 0.25rem;
+      }
+
+      ul {
+        margin: 0;
+        padding-left: 1.1rem;
+        display: grid;
+        gap: 0.2rem;
+      }
     }
     .list {
       display: grid;

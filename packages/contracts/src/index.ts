@@ -4,6 +4,7 @@ import { apeKeysContract } from "./ape-keys";
 import { configsContract } from "./configs";
 import { presetsContract } from "./presets";
 import { psasContract } from "./psas";
+import { batchNotesContract } from "./batch-notes";
 import { publicContract } from "./public";
 import { leaderboardsContract } from "./leaderboards";
 import { resultsContract } from "./results";
@@ -29,6 +30,7 @@ export const contract = c.router({
   configs: configsContract,
   presets: presetsContract,
   psas: psasContract,
+  batchNotes: batchNotesContract,
   public: publicContract,
   leaderboards: leaderboardsContract,
   results: resultsContract,

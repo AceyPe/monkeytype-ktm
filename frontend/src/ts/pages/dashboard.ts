@@ -49,6 +49,7 @@ import { getAccountClaimsFromStoredToken } from "../firebase";
 import * as DashboardAnalytics from "../elements/dashboard-analytics";
 import * as DashboardFaq from "../elements/dashboard-faq";
 import * as DashboardAnnouncements from "../elements/dashboard-announcements";
+import * as DashboardBatchNotes from "../elements/dashboard-batch-notes";
 import * as DashboardBadges from "../elements/dashboard-badges";
 import * as DashboardSeo from "../elements/dashboard-seo";
 import * as DashboardAccess from "../states/dashboard-access";
@@ -60,6 +61,7 @@ const DashboardSectionSchema = z.enum([
   "analytics",
   "faq",
   "announcements",
+  "batch-notes",
   "badges",
   "seo",
 ]);
@@ -883,16 +885,20 @@ function updateContent(): void {
     .find(".announcementsPanel")
     .toggleClass("hidden", state.section !== "announcements");
   pageElement
+    .find(".batchNotesPanel")
+    .toggleClass("hidden", state.section !== "batch-notes");
+  pageElement
     .find(".badgesPanel")
     .toggleClass("hidden", state.section !== "badges");
   pageElement.find(".seoPanel").toggleClass("hidden", state.section !== "seo");
 
   // these panels render themselves, see elements/dashboard-faq,
-  // elements/dashboard-announcements, elements/dashboard-badges and
-  // elements/dashboard-seo
+  // elements/dashboard-announcements, elements/dashboard-batch-notes,
+  // elements/dashboard-badges and elements/dashboard-seo
   if (
     state.section === "faq" ||
     state.section === "announcements" ||
+    state.section === "batch-notes" ||
     state.section === "badges" ||
     state.section === "seo"
   ) {
@@ -1628,6 +1634,9 @@ pageElement.on("click", ".sectionButtons button", function () {
   if (section === "announcements") {
     void DashboardAnnouncements.load();
   }
+  if (section === "batch-notes") {
+    void DashboardBatchNotes.load();
+  }
   if (section === "badges") {
     void DashboardBadges.load();
   }
@@ -1897,6 +1906,11 @@ export const page = new PageWithUrlParams({
 
     if (state.section === "announcements") {
       await DashboardAnnouncements.load();
+      return;
+    }
+
+    if (state.section === "batch-notes") {
+      await DashboardBatchNotes.load();
       return;
     }
 

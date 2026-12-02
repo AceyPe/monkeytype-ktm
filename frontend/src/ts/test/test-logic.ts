@@ -594,7 +594,7 @@ async function init(): Promise<boolean> {
   let generatedWords: string[] = [];
   let generatedSectionIndexes: number[] = [];
   try {
-    if (ActivePage.isContestPage()) {
+    if (ActivePage.isContestPage() && ContestClient.isActive()) {
       let contestWords: string[] | null = null;
       try {
         if (TestState.isRepeated) {

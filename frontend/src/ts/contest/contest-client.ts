@@ -55,9 +55,19 @@ let untrusted = false;
 let pendingAcks = new Map<number, (ack: KeystrokeAck) => void>();
 let loadedWords: string[] | null = null;
 let wordsLoadPromise: Promise<string[]> | null = null;
+let active = false;
 
 function getBackendUrl(): string {
   return envConfig.backendUrl.replace(/\/$/, "");
+}
+
+/** True between ContestPage.enter() and leave(); gates server-backed words. */
+export function isActive(): boolean {
+  return active;
+}
+
+export function setActive(value: boolean): void {
+  active = value;
 }
 
 export function isConnected(): boolean {

@@ -130,6 +130,26 @@ export const limits = {
     max: 60,
   },
 
+  batchNotesGet: {
+    window: "minute",
+    max: 60,
+  },
+
+  batchNotesAdd: {
+    window: "hour",
+    max: 60,
+  },
+
+  batchNotesUpdate: {
+    window: "hour",
+    max: 60,
+  },
+
+  batchNotesRemove: {
+    window: "hour",
+    max: 60,
+  },
+
   contestsGet: {
     window: "hour",
     max: 60,

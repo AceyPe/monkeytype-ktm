@@ -26,6 +26,10 @@
           <i class="fas fa-bullhorn"></i>
           announcements
         </button>
+        <button data-section="batch-notes">
+          <i class="fas fa-clipboard-list"></i>
+          batch notes
+        </button>
         <button data-section="badges">
           <i class="fas fa-award"></i>
           badges
@@ -206,6 +210,66 @@
           <p>Something went wrong</p>
         </div>
         <div class="announcementsList"></div>
+      </div>
+      <div class="sectionPanel batchNotesPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">Batch notes</div>
+          </div>
+        </div>
+        <form class="batchNoteForm">
+          <div class="batchNoteFormTitle">new batch</div>
+          <div class="batchNoteRow">
+            <label>
+              <span>batch version</span>
+              <input
+                type="text"
+                class="batchNoteVersion"
+                maxlength="50"
+                placeholder="e.g. 1.4.0"
+              />
+            </label>
+            <label>
+              <span>batch name</span>
+              <input
+                type="text"
+                class="batchNoteName"
+                maxlength="200"
+                placeholder="e.g. Marathon warm-up"
+              />
+            </label>
+          </div>
+          <label>
+            <span>new features (optional, one per line)</span>
+            <textarea class="batchNoteFeatures" rows="3"></textarea>
+          </label>
+          <label>
+            <span>bug fixes (optional, one per line)</span>
+            <textarea class="batchNoteFixes" rows="3"></textarea>
+          </label>
+          <label>
+            <span>major updates (optional, one per line)</span>
+            <textarea class="batchNoteMajorUpdates" rows="3"></textarea>
+          </label>
+          <div class="batchNoteButtons">
+            <button type="button" class="batchNoteCancelButton hidden">
+              <i class="fas fa-times"></i>
+              cancel
+            </button>
+            <button type="submit" class="batchNoteSaveButton">
+              <i class="fas fa-paper-plane"></i>
+              <span>publish</span>
+            </button>
+          </div>
+        </form>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="batchNotesList"></div>
       </div>
       <div class="sectionPanel badgesPanel hidden">
         <div class="sectionHeader">

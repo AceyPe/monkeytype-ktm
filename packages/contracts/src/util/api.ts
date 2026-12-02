@@ -8,6 +8,7 @@ export type OpenApiTag =
   | "ape-keys"
   | "admin"
   | "psas"
+  | "batch-notes"
   | "public"
   | "leaderboards"
   | "results"

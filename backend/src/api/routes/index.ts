@@ -1,5 +1,6 @@
 import { contract } from "@monkeytype/contracts/index";
 import psas from "./psas";
+import batchNotes from "./batch-notes";
 import publicStats from "./public";
 import users from "./users";
 import { join } from "path";
@@ -65,6 +66,7 @@ const router = s.router(contract, {
   configs,
   presets,
   psas,
+  batchNotes,
   public: publicStats,
   leaderboards,
   results,
