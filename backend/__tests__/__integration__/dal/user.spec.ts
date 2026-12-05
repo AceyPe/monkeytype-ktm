@@ -4,7 +4,12 @@ import * as UserDAL from "../../../src/dal/user";
 import * as UserTestData from "../../__testData__/users";
 import { createConnection as createFriend } from "../../__testData__/connections";
 import { ObjectId } from "mongodb";
-import { MonkeyMail, ResultFilters } from "@monkeytype/schemas/users";
+import {
+  ADMIN_ROLE,
+  MINI_CONTEST_CREATOR_ROLE,
+  MonkeyMail,
+  ResultFilters,
+} from "@monkeytype/schemas/users";
 import { PersonalBest, PersonalBests } from "@monkeytype/schemas/shared";
 import { CustomThemeColors } from "@monkeytype/schemas/configs";
 
@@ -2146,6 +2151,134 @@ describe("UserDal", () => {
           name: "Me",
         },
       ]);
+    });
+  });
+
+  describe("getUsersPageForAdmin", () => {
+    // Each test uses its own section geocode so users from other tests
+    // in this file don't leak into the results.
+    const uniqueSection = (): string =>
+      "R8" + new ObjectId().toHexString().slice(-8).toUpperCase();
+
+    it("pages through users sorted by name, with a total count", async () => {
+      const section = uniqueSection();
+      for (const lastName of ["Cee", "Ay", "Dee", "Bee", "Eee"]) {
+        await UserTestData.createUser({ lastName, geocode: section });
+      }
+
+      const first = await UserDAL.getUsersPageForAdmin(new Set(), {
+        page: 0,
+        pageSize: 2,
+        sectionFilter: section.toLowerCase(),
+      });
+      const last = await UserDAL.getUsersPageForAdmin(new Set(), {
+        page: 2,
+        pageSize: 2,
+        sectionFilter: section,
+      });
+
+      expect(first.count).toBe(5);
+      expect(first.users.map((u) => u.displayName)).toEqual(["Ay", "Bee"]);
+      expect(last.count).toBe(5);
+      expect(last.users.map((u) => u.displayName)).toEqual(["Eee"]);
+    });
+
+    it("adminsOnly returns admins first, then mini-contest creators", async () => {
+      const section = uniqueSection();
+      await UserTestData.createUser({
+        lastName: "A-creator",
+        geocode: section,
+        role: MINI_CONTEST_CREATOR_ROLE,
+      });
+      await UserTestData.createUser({
+        lastName: "B-admin",
+        geocode: section,
+        role: ADMIN_ROLE,
+      });
+      const legacy = await UserTestData.createUser({
+        lastName: "C-legacy",
+        geocode: section,
+      });
+      await UserTestData.createUser({
+        lastName: "D-regular",
+        geocode: section,
+      });
+
+      const { users, count } = await UserDAL.getUsersPageForAdmin(
+        new Set([legacy.uid]),
+        { page: 0, pageSize: 10, adminsOnly: true, sectionFilter: section },
+      );
+
+      expect(count).toBe(3);
+      expect(users.map((u) => u.displayName)).toEqual([
+        "B-admin",
+        "C-legacy",
+        "A-creator",
+      ]);
+      expect(users.map((u) => u.isAdmin)).toEqual([true, true, false]);
+      expect(users[2]?.isMiniContestCreator).toBe(true);
+    });
+
+    it("filters by status code and by missing status", async () => {
+      const section = uniqueSection();
+      await UserTestData.createUser({
+        lastName: "Active",
+        geocode: section,
+        status: " ac ",
+      });
+      await UserTestData.createUser({
+        lastName: "Arrears",
+        geocode: section,
+        status: "AR",
+      });
+      await UserTestData.createUser({
+        lastName: "Blank",
+        geocode: section,
+        status: "",
+      });
+      await UserTestData.createUser({ lastName: "Missing", geocode: section });
+
+      const active = await UserDAL.getUsersPageForAdmin(new Set(), {
+        page: 0,
+        pageSize: 10,
+        sectionFilter: section,
+        statusFilter: "AC",
+      });
+      const none = await UserDAL.getUsersPageForAdmin(new Set(), {
+        page: 0,
+        pageSize: 10,
+        sectionFilter: section,
+        statusFilter: UserDAL.ADMIN_USERS_NO_STATUS_FILTER,
+      });
+
+      expect(active.users.map((u) => u.displayName)).toEqual(["Active"]);
+      expect(none.users.map((u) => u.displayName)).toEqual([
+        "Blank",
+        "Missing",
+      ]);
+    });
+
+    it("filters by region using the first digit of the geocode", async () => {
+      const status = "T" + new ObjectId().toHexString().slice(-6);
+      await UserTestData.createUser({
+        lastName: "R8",
+        geocode: "R80012",
+        status,
+      });
+      await UserTestData.createUser({
+        lastName: "R10",
+        geocode: "R00002",
+        status,
+      });
+
+      const r10 = await UserDAL.getUsersPageForAdmin(new Set(), {
+        page: 0,
+        pageSize: 10,
+        regionFilter: "10",
+        statusFilter: status,
+      });
+
+      expect(r10.users.map((u) => u.displayName)).toEqual(["R10"]);
     });
   });
 });

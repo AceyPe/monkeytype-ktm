@@ -1580,6 +1580,25 @@
       }
     }
 
+    .usersPagination {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      margin-top: 1rem;
+
+      &.hidden {
+        display: none;
+      }
+
+      .pageInfo {
+        color: var(--sub-color);
+        font-size: 0.85rem;
+        min-width: 8rem;
+        text-align: center;
+      }
+    }
+
     .usersTableCount {
       color: var(--sub-color);
       font-size: 0.85rem;

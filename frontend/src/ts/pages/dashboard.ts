@@ -23,6 +23,7 @@ import {
 import {
   destroyDashboardUsersFilters,
   initDashboardUsersFilters,
+  USER_STATUS_LABELS,
   type DashboardUsersFilterValues,
 } from "../elements/dashboard-users-filters";
 import { SimpleModal } from "../utils/simple-modal";
@@ -144,11 +145,16 @@ const state = {
   },
   usersLoading: false,
   usersError: undefined as string | undefined,
+  /** The page of users currently shown; filtering and paging are server-side. */
   users: [] as AdminUserListItem[],
+  usersLoaded: false,
+  usersCount: 0,
+  usersPage: 0,
   usersFilters: {
     adminsOnly: false,
     regionFilter: "" as RegionCode | "",
     sectionFilter: "",
+    statusFilter: "",
   },
   analytics: {
     range: "allTime" as AnalyticsRange,
@@ -620,37 +626,6 @@ function getRegionNumberFromGeocode(geocode?: string): number | null {
   return n === 0 ? 10 : n;
 }
 
-function normalizeGeocode(geocode?: string): string | null {
-  if (geocode === undefined) return null;
-  const normalized = geocode.trim().toUpperCase();
-  return normalized === "" ? null : normalized;
-}
-
-function userMatchesFilters(user: AdminUserListItem): boolean {
-  if (state.usersFilters.adminsOnly && !user.isAdmin) return false;
-
-  if (state.usersFilters.sectionFilter !== "") {
-    return (
-      normalizeGeocode(user.geocode) ===
-      normalizeGeocode(state.usersFilters.sectionFilter)
-    );
-  }
-
-  if (state.usersFilters.regionFilter !== "") {
-    const userRegion = getRegionNumberFromGeocode(user.geocode);
-    return (
-      userRegion !== null &&
-      String(userRegion) === state.usersFilters.regionFilter
-    );
-  }
-
-  return true;
-}
-
-function getFilteredUsers(): AdminUserListItem[] {
-  return state.users.filter(userMatchesFilters);
-}
-
 function updateAdminsOnlyButtons(): void {
   const toolbar = pageElement.find(".usersTableToolbar .adminsOnlyButtons");
   toolbar
@@ -670,7 +645,9 @@ function ensureUsersFilters(): void {
 function handleUsersFilterChange(values: DashboardUsersFilterValues): void {
   state.usersFilters.regionFilter = values.regionFilter;
   state.usersFilters.sectionFilter = values.sectionFilter;
-  updateContent();
+  state.usersFilters.statusFilter = values.statusFilter;
+  state.usersPage = 0;
+  void fetchUsers();
 }
 
 function updateUsersTableCount(displayedCount: number): void {
@@ -679,20 +656,54 @@ function updateUsersTableCount(displayedCount: number): void {
   pageElement.find(".usersTableCount").text(countLabel);
 }
 
+const USERS_PAGE_SIZE = 50;
+
+function normalizeStatus(status?: string): string {
+  return status?.trim().toUpperCase() ?? "";
+}
+
+function getUserStatusLabel(status?: string): string {
+  const code = normalizeStatus(status);
+  if (code === "") return "No Status";
+  return USER_STATUS_LABELS[code] ?? status ?? "No Status";
+}
+
+function getUsersPageCount(): number {
+  return Math.max(1, Math.ceil(state.usersCount / USERS_PAGE_SIZE));
+}
+
+function renderUsersPagination(): void {
+  const pager = pageElement.find(".usersPagination");
+  const pageCount = getUsersPageCount();
+  pager.toggleClass("hidden", pageCount <= 1);
+  pager.find(".pageInfo").text(`Page ${state.usersPage + 1} of ${pageCount}`);
+  pager
+    .find(".prevPage")
+    .prop("disabled", state.usersLoading || state.usersPage === 0);
+  pager
+    .find(".nextPage")
+    .prop("disabled", state.usersLoading || state.usersPage >= pageCount - 1);
+}
+
 function renderUsersList(): void {
   const list = pageElement.find(".usersList");
   list.empty();
 
-  const users = getFilteredUsers();
-  updateUsersTableCount(users.length);
-
-  if (state.users.length === 0) {
-    list.append(`<div class="empty">No users found</div>`);
-    return;
-  }
+  const users = state.users;
+  updateUsersTableCount(state.usersCount);
+  renderUsersPagination();
 
   if (users.length === 0) {
-    list.append(`<div class="empty">No users match these filters</div>`);
+    const hasFilters =
+      state.usersFilters.adminsOnly ||
+      state.usersFilters.regionFilter !== "" ||
+      state.usersFilters.sectionFilter !== "" ||
+      state.usersFilters.statusFilter !== "";
+    list.append(
+      `<div class="empty">${
+        hasFilters ? "No users match these filters" : "No users found"
+      }</div>`,
+    );
     return;
   }
 
@@ -716,10 +727,7 @@ function renderUsersList(): void {
         user.grade !== undefined
           ? escapeHtml(user.grade)
           : '<span class="emptyCell">—</span>';
-      const status =
-        user.status !== undefined
-          ? escapeHtml(user.status)
-          : '<span class="emptyCell">—</span>';
+      const status = escapeHtml(getUserStatusLabel(user.status));
       const uidAttr = escapeHtml(user.uid);
       const setAdminAction = user.isAdmin
         ? ""
@@ -736,7 +744,8 @@ function renderUsersList(): void {
 
       return `
         <tr>
-          <td class="userNameCell">
+          <td>
+            <div class="userNameCell">
             <span class="userName">${escapeHtml(displayName)}</span>
             ${
               user.isAdmin
@@ -745,6 +754,7 @@ function renderUsersList(): void {
                   ? `<span class="adminBadge" title="Full access to the mini-contests tab only"><i class="fas fa-link"></i> mini-contest creator</span>`
                   : ""
             }
+            </div>
           </td>
           <td>${region}</td>
           <td>${section}</td>
@@ -975,14 +985,20 @@ function updateContent(): void {
     .find(".usersPanel .usersError")
     .toggleClass("hidden", state.usersError === undefined);
   pageElement.find(".usersPanel .usersError p").text(state.usersError ?? "");
+  // Keep the toolbar up while a page or filter change loads, so the filters
+  // don't jump around; only hide it before the first load or on error.
+  const toolbarHidden = !state.usersLoaded || state.usersError !== undefined;
   const usersTableHidden = state.usersLoading || state.usersError !== undefined;
-  pageElement
-    .find(".usersTableToolbar")
-    .toggleClass("hidden", usersTableHidden);
+  pageElement.find(".usersTableToolbar").toggleClass("hidden", toolbarHidden);
   pageElement.find(".usersTableCount").toggleClass("hidden", usersTableHidden);
 
   if (usersTableHidden) {
     pageElement.find(".usersList").empty();
+    pageElement.find(".usersPagination").addClass("hidden");
+    if (!toolbarHidden) {
+      ensureUsersFilters();
+      updateAdminsOnlyButtons();
+    }
     return;
   }
 
@@ -1020,20 +1036,53 @@ async function fetchContests(kind: ContestKind): Promise<void> {
   updateContent();
 }
 
+let usersRequestId = 0;
+
 async function fetchUsers(): Promise<void> {
+  const requestId = ++usersRequestId;
   state.usersLoading = true;
   state.usersError = undefined;
   updateContent();
 
-  const response = await Ape.users.listUsers();
+  const filters = state.usersFilters;
+  const response = await Ape.users.listUsersPage({
+    query: {
+      page: state.usersPage,
+      pageSize: USERS_PAGE_SIZE,
+      ...(filters.adminsOnly ? { adminsOnly: true } : {}),
+      ...(filters.regionFilter !== ""
+        ? { regionFilter: filters.regionFilter }
+        : {}),
+      ...(filters.sectionFilter !== ""
+        ? { sectionFilter: filters.sectionFilter }
+        : {}),
+      ...(filters.statusFilter !== ""
+        ? { statusFilter: filters.statusFilter }
+        : {}),
+    },
+  });
+
+  // A newer request (filter or page change) has started; drop this result.
+  if (requestId !== usersRequestId) return;
 
   state.usersLoading = false;
 
   if (response.status === 200) {
-    state.users = response.body.data;
+    const { users, count } = response.body.data;
+    state.usersCount = count;
+    // The page can fall off the end (e.g. a user lost their role); step back.
+    const lastPage = Math.max(0, Math.ceil(count / USERS_PAGE_SIZE) - 1);
+    if (users.length === 0 && state.usersPage > lastPage) {
+      state.usersPage = lastPage;
+      void fetchUsers();
+      return;
+    }
+    state.users = users;
+    state.usersLoaded = true;
     state.usersError = undefined;
   } else {
     state.users = [];
+    state.usersCount = 0;
     state.usersError = response.body.message ?? "Failed to load users";
     Notifications.add(state.usersError, -1);
   }
@@ -1634,7 +1683,7 @@ pageElement.on("click", ".sectionButtons button", function () {
     void fetchContests(kind);
   }
   if (section === "users") {
-    if (state.users.length === 0 && !state.usersLoading) {
+    if (!state.usersLoaded && !state.usersLoading) {
       void fetchUsers();
     }
   }
@@ -1700,13 +1749,29 @@ pageElement.on("click", ".analyticsShowMore", function () {
 pageElement.on("click", ".usersTableToolbar .allUsers", () => {
   if (!state.usersFilters.adminsOnly) return;
   state.usersFilters.adminsOnly = false;
-  updateContent();
+  state.usersPage = 0;
+  updateAdminsOnlyButtons();
+  void fetchUsers();
 });
 
 pageElement.on("click", ".usersTableToolbar .adminsOnly", () => {
   if (state.usersFilters.adminsOnly) return;
   state.usersFilters.adminsOnly = true;
-  updateContent();
+  state.usersPage = 0;
+  updateAdminsOnlyButtons();
+  void fetchUsers();
+});
+
+pageElement.on("click", ".usersPagination .prevPage", () => {
+  if (state.usersLoading || state.usersPage === 0) return;
+  state.usersPage -= 1;
+  void fetchUsers();
+});
+
+pageElement.on("click", ".usersPagination .nextPage", () => {
+  if (state.usersLoading || state.usersPage >= getUsersPageCount() - 1) return;
+  state.usersPage += 1;
+  void fetchUsers();
 });
 
 pageElement.on("click", ".userActionsButton", function (event) {
@@ -1961,7 +2026,7 @@ export const page = new PageWithUrlParams({
       return;
     }
 
-    if (state.users.length === 0 && !state.usersLoading) {
+    if (!state.usersLoaded && !state.usersLoading) {
       await fetchUsers();
     }
   },

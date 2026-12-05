@@ -83,7 +83,7 @@ function renderRegisterButton(): void {
   registerElement.classList.toggle("loading", registering);
   registerElement.setAttribute("aria-disabled", String(registered));
   registerElement.innerHTML = registered
-    ? `<i class="fas fa-check"></i>You are already registered`
+    ? `<i class="fas fa-check"></i>You are registered`
     : "Register";
 }
 

@@ -74,6 +74,8 @@ import {
   GetUserResponse,
   GetAdminStatusResponse,
   ListUsersResponse,
+  ListUsersPageQuery,
+  ListUsersPageResponse,
   RemoveUserAdminRequest,
   LinkDiscordRequest,
   LinkDiscordResponse,
@@ -887,6 +889,25 @@ export async function listUsers(
   const users = await UserDAL.getAllUsersForAdmin(legacyAdminUids);
 
   return new MonkeyResponse("Users retrieved", users);
+}
+
+export async function listUsersPage(
+  req: MonkeyRequest<ListUsersPageQuery>,
+): Promise<ListUsersPageResponse> {
+  const { page, pageSize, ...filters } = req.query;
+  const legacyAdminUids = new Set(await AdminUidsDal.getAllLegacyAdminUids());
+  const { users, count } = await UserDAL.getUsersPageForAdmin(legacyAdminUids, {
+    page,
+    pageSize,
+    ...filters,
+  });
+
+  return new MonkeyResponse("Users retrieved", {
+    users,
+    count,
+    page,
+    pageSize,
+  });
 }
 
 export async function setUserAdmin(

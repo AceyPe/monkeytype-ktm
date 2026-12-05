@@ -60,6 +60,37 @@ export const ListUsersResponseSchema = responseWithData(
 );
 export type ListUsersResponse = z.infer<typeof ListUsersResponseSchema>;
 
+export const ListUsersPageQuerySchema = z
+  .object({
+    page: z.number().int().safe().nonnegative().default(0),
+    pageSize: z.number().int().safe().positive().max(200).default(50),
+    adminsOnly: z
+      .boolean()
+      .optional()
+      .describe("admins and mini-contest creators only, admins first"),
+    regionFilter: z
+      .enum(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"])
+      .optional(),
+    sectionFilter: z.string().min(1).optional(),
+    statusFilter: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('status code (e.g. "AC"), or "none" for users without one'),
+  })
+  .strict();
+export type ListUsersPageQuery = z.infer<typeof ListUsersPageQuerySchema>;
+
+export const ListUsersPageResponseSchema = responseWithData(
+  z.object({
+    users: z.array(AdminUserListItemSchema),
+    count: z.number().int().nonnegative(),
+    page: z.number().int().nonnegative(),
+    pageSize: z.number().int().positive(),
+  }),
+);
+export type ListUsersPageResponse = z.infer<typeof ListUsersPageResponseSchema>;
+
 export const SetUserAdminRequestSchema = z
   .object({
     uid: z.string(),
@@ -447,6 +478,21 @@ export const usersContract = c.router(
       path: "/list",
       responses: {
         200: ListUsersResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+        requirePermission: "admin",
+      }),
+    },
+    listUsersPage: {
+      summary: "list users (paginated)",
+      description:
+        "List one page of users on the platform, with optional filters.",
+      method: "GET",
+      path: "/list/page",
+      query: ListUsersPageQuerySchema,
+      responses: {
+        200: ListUsersPageResponseSchema,
       },
       metadata: meta({
         rateLimit: "userGet",

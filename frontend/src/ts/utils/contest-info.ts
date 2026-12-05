@@ -33,6 +33,10 @@ const PRIZES = `# Prizes
 This year's contest prizes are
 {prizes}`;
 
+const MINI_PRIZES = `# Prizes
+Contest prizes are
+{prizes}`;
+
 export const DEFAULT_CONTEST_INFO: Record<ContestInfoVariant, string> = {
   upcoming: `Welcome to the IEEE Keyboard Typing Marathon, {name}!
 
@@ -71,7 +75,7 @@ ${PRIZES}`,
 
 ${RANKING}
 
-${PRIZES}`,
+${MINI_PRIZES}`,
 };
 
 /** The saved text for a variant, or the default when none was written. */

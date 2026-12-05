@@ -399,9 +399,24 @@
               <option value="">All sections</option>
             </select>
           </div>
+          <div class="usersFilterGroup">
+            <label for="usersStatusFilter">Status</label>
+            <select id="usersStatusFilter" class="usersStatusFilter">
+              <option value="">All statuses</option>
+            </select>
+          </div>
         </div>
         <div class="usersTableCount hidden"></div>
         <div class="usersList"></div>
+        <div class="usersPagination hidden">
+          <button type="button" class="prevPage" aria-label="previous page">
+            <i class="fas fa-chevron-left"></i>
+          </button>
+          <div class="pageInfo"></div>
+          <button type="button" class="nextPage" aria-label="next page">
+            <i class="fas fa-chevron-right"></i>
+          </button>
+        </div>
       </div>
       <div class="sectionPanel analyticsPanel hidden">
         <div class="analyticsLoading hidden">

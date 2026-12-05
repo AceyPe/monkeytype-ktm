@@ -35,7 +35,7 @@ export const year2026: TeamSection[] = [
     items: [
       {
         name: "Mohamed Khanfour",
-        title: "Software Engineer",
+        title: "Lead Software Engineer",
         imagePath: "/images/team/2026/Mohamed-Khanfour.webp",
         linkedin: "https://www.linkedin.com/in/mohamedaymn/",
         region: "R8",
@@ -46,6 +46,14 @@ export const year2026: TeamSection[] = [
         title: "Software & Cybersecurity Engineer",
         imagePath: "/images/team/2026/Yahya-EL-Adawy.webp",
         linkedin: "https://www.linkedin.com/in/yahyaeladawy/",
+        region: "R8",
+        section: "Egypt Section",
+      },
+      {
+        name: "Ali Aref",
+        title: "Software Engineer",
+        imagePath: "/images/team/2026/Ali-Aref.webp",
+        linkedin: "https://www.linkedin.com/in/ali-aref-82bbb82b4",
         region: "R8",
         section: "Egypt Section",
       },

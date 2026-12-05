@@ -29,6 +29,9 @@ export default s.router(usersContract, {
   listUsers: {
     handler: async (r) => callController(UserController.listUsers)(r),
   },
+  listUsersPage: {
+    handler: async (r) => callController(UserController.listUsersPage)(r),
+  },
   setAdmin: {
     handler: async (r) => callController(UserController.setUserAdmin)(r),
   },

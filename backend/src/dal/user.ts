@@ -7,6 +7,7 @@ import {
   Long,
   type UpdateFilter,
   type Filter,
+  type Document,
 } from "mongodb";
 import { flattenObjectDeep, isPlainObject, WithObjectId } from "../utils/misc";
 import { getCachedConfiguration } from "../init/configuration";
@@ -348,30 +349,36 @@ function getAdminUserDisplayName(user: {
   return name;
 }
 
-export async function getAllUsersForAdmin(
-  legacyAdminUids: ReadonlySet<string>,
-): Promise<AdminUserListItem[]> {
-  const users = await getUsersCollection()
-    .find(
-      {},
-      {
-        projection: {
-          uid: 1,
-          name: 1,
-          email: 1,
-          role: 1,
-          firstName: 1,
-          lastName: 1,
-          geocode: 1,
-          grade: 1,
-          status: 1,
-        },
-      },
-    )
-    .sort({ lastName: 1, firstName: 1, name: 1 })
-    .toArray();
+const ADMIN_USER_LIST_PROJECTION = {
+  uid: 1,
+  name: 1,
+  email: 1,
+  role: 1,
+  firstName: 1,
+  lastName: 1,
+  geocode: 1,
+  grade: 1,
+  status: 1,
+} as const;
 
-  return users.map((user) => ({
+type AdminUserListSource = Pick<
+  DBUser,
+  | "uid"
+  | "name"
+  | "email"
+  | "role"
+  | "firstName"
+  | "lastName"
+  | "geocode"
+  | "grade"
+  | "status"
+>;
+
+function toAdminUserListItem(
+  user: AdminUserListSource,
+  legacyAdminUids: ReadonlySet<string>,
+): AdminUserListItem {
+  return {
     uid: user.uid,
     displayName: getAdminUserDisplayName(user),
     email: getAdminDisplayEmail(user),
@@ -381,7 +388,127 @@ export async function getAllUsersForAdmin(
     isAdmin: user.role === ADMIN_ROLE || legacyAdminUids.has(user.uid),
     isMiniContestCreator:
       user.role === MINI_CONTEST_CREATOR_ROLE && !legacyAdminUids.has(user.uid),
-  }));
+  };
+}
+
+export async function getAllUsersForAdmin(
+  legacyAdminUids: ReadonlySet<string>,
+): Promise<AdminUserListItem[]> {
+  const users = await getUsersCollection()
+    .find({}, { projection: ADMIN_USER_LIST_PROJECTION })
+    .sort({ lastName: 1, firstName: 1, name: 1 })
+    .toArray();
+
+  return users.map((user) => toAdminUserListItem(user, legacyAdminUids));
+}
+
+/** Filter value meaning "users with no status set". */
+export const ADMIN_USERS_NO_STATUS_FILTER = "none";
+
+export type AdminUsersPageOptions = {
+  page: number;
+  pageSize: number;
+  /** Admins and mini-contest creators only, admins sorted first. */
+  adminsOnly?: boolean;
+  /** "1".."10"; matched against the first digit of the geocode (0 = region 10). */
+  regionFilter?: string;
+  sectionFilter?: string;
+  /** Status code (e.g. "AC") or ADMIN_USERS_NO_STATUS_FILTER. */
+  statusFilter?: string;
+};
+
+function exactCaseInsensitive(value: string): {
+  $regex: string;
+  $options: string;
+} {
+  return { $regex: `^\\s*${escapeRegex(value.trim())}\\s*$`, $options: "i" };
+}
+
+function buildAdminUsersFilter(
+  options: AdminUsersPageOptions,
+  legacyAdminUidList: string[],
+): Filter<DBUser> {
+  const conditions: Filter<DBUser>[] = [];
+
+  if (options.adminsOnly === true) {
+    conditions.push({
+      $or: [
+        { role: { $in: [ADMIN_ROLE, MINI_CONTEST_CREATOR_ROLE] } },
+        { uid: { $in: legacyAdminUidList } },
+      ],
+    });
+  }
+
+  const section = options.sectionFilter?.trim() ?? "";
+  if (section !== "") {
+    conditions.push({ geocode: exactCaseInsensitive(section) });
+  } else if (options.regionFilter !== undefined) {
+    const digit = options.regionFilter === "10" ? "0" : options.regionFilter;
+    conditions.push({ geocode: { $regex: `^[^0-9]*${escapeRegex(digit)}` } });
+  }
+
+  const status = options.statusFilter?.trim() ?? "";
+  if (status === ADMIN_USERS_NO_STATUS_FILTER) {
+    conditions.push({
+      $or: [
+        { status: { $exists: false } },
+        { status: null as unknown as string },
+        { status: { $regex: "^\\s*$" } },
+      ],
+    });
+  } else if (status !== "") {
+    conditions.push({ status: exactCaseInsensitive(status) });
+  }
+
+  return conditions.length === 0 ? {} : { $and: conditions };
+}
+
+export async function getUsersPageForAdmin(
+  legacyAdminUids: ReadonlySet<string>,
+  options: AdminUsersPageOptions,
+): Promise<{ users: AdminUserListItem[]; count: number }> {
+  const legacyAdminUidList = [...legacyAdminUids];
+  const filter = buildAdminUsersFilter(options, legacyAdminUidList);
+  const collection = getUsersCollection();
+
+  const sort: Record<string, 1 | -1> = { lastName: 1, firstName: 1, name: 1 };
+  const pipeline: Document[] = [{ $match: filter }];
+  if (options.adminsOnly === true) {
+    pipeline.push({
+      $addFields: {
+        adminRank: {
+          $cond: [
+            {
+              $or: [
+                { $eq: ["$role", ADMIN_ROLE] },
+                { $in: ["$uid", legacyAdminUidList] },
+              ],
+            },
+            0,
+            1,
+          ],
+        },
+      },
+    });
+  }
+  pipeline.push(
+    {
+      $sort: options.adminsOnly === true ? { adminRank: 1, ...sort } : sort,
+    },
+    { $skip: options.page * options.pageSize },
+    { $limit: options.pageSize },
+    { $project: ADMIN_USER_LIST_PROJECTION },
+  );
+
+  const [count, users] = await Promise.all([
+    collection.countDocuments(filter),
+    collection.aggregate<AdminUserListSource>(pipeline).toArray(),
+  ]);
+
+  return {
+    users: users.map((user) => toAdminUserListItem(user, legacyAdminUids)),
+    count,
+  };
 }
 
 /** Admin-facing profile data for the given users, keyed by uid. */
