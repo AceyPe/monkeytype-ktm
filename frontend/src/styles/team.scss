@@ -364,6 +364,23 @@
           color: rgba(255, 255, 255, 0.8);
         }
       }
+
+      &.compact .card {
+        overflow: visible;
+        background-color: var(--sub-alt-color);
+
+        .cardInfo {
+          position: static;
+          padding: 0.85rem 1rem;
+          background: none;
+          color: var(--text-color);
+        }
+
+        span,
+        .regionSection {
+          color: var(--sub-color);
+        }
+      }
     }
 
     p {

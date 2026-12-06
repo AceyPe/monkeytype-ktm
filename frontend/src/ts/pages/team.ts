@@ -75,6 +75,9 @@ function renderTeamContent(year: TeamYear): void {
 
       const container = document.createElement("div");
       container.className = "frameSectionContainer";
+      if (section.compact === true) {
+        container.classList.add("compact");
+      }
 
       section.items.forEach((member) => {
         const hasLinkedin = member.linkedin.trim().length > 0;
@@ -87,6 +90,24 @@ function renderTeamContent(year: TeamYear): void {
           card.target = "_blank";
           card.rel = "noopener noreferrer";
           card.setAttribute("aria-label", `${member.name} LinkedIn profile`);
+        }
+
+        if (section.compact === true) {
+          const cardInfo = document.createElement("div");
+          cardInfo.className = "cardInfo";
+          const name = document.createElement("h3");
+          name.textContent = member.name;
+          cardInfo.appendChild(name);
+          const regionSectionText = formatRegionSection(member);
+          if (regionSectionText) {
+            const regionSection = document.createElement("span");
+            regionSection.className = "regionSection";
+            regionSection.textContent = regionSectionText;
+            cardInfo.appendChild(regionSection);
+          }
+          card.appendChild(cardInfo);
+          container.appendChild(card);
+          return;
         }
 
         const imageDiv = document.createElement("div");

@@ -10,6 +10,8 @@ export type TeamMember = {
 export type TeamSection = {
   title: string;
   items: TeamMember[];
+  /** Render members as text-only cards (no image). */
+  compact?: boolean;
 };
 
 export type TeamData = {
