@@ -1,5 +1,10 @@
 import * as PageController from "./page-controller";
 import * as DashboardAccess from "../states/dashboard-access";
+import * as AccountView from "../states/account-view";
+import {
+  LEADERBOARDS_HIDDEN,
+  LEADERBOARDS_HIDDEN_MESSAGE,
+} from "../constants/leaderboards-visibility";
 import * as TestUI from "../test/test-ui";
 import * as PageTransition from "../states/page-transition";
 import {
@@ -160,6 +165,11 @@ const routes: Route[] = [
   {
     path: "/leaderboards",
     load: async (_params, options) => {
+      if (LEADERBOARDS_HIDDEN) {
+        Notifications.add(LEADERBOARDS_HIDDEN_MESSAGE, 0);
+        await navigate("/", { ...options, force: true });
+        return;
+      }
       await PageController.change("leaderboards", options);
     },
   },
@@ -214,7 +224,41 @@ const routes: Route[] = [
         await navigate(postLoginPath, options);
         return;
       }
-      await PageController.change("account", options);
+
+      // admins can open another user's account stats with /account?uid=<uid>
+      const viewUid = new URLSearchParams(window.location.search).get("uid");
+      const previousViewedUid = AccountView.getViewedUid();
+
+      if (
+        viewUid !== null &&
+        viewUid !== "" &&
+        viewUid !== getAuthenticatedUser()?.uid
+      ) {
+        const adminStatus = await Ape.users.getAdminStatus();
+        if (adminStatus.status !== 200 || !adminStatus.body.data.isAdmin) {
+          Notifications.add("Admin access required", -1);
+          await navigate("/account", { ...options, force: true });
+          return;
+        }
+        if (viewUid !== previousViewedUid) {
+          AccountView.clear();
+          if (!(await AccountView.load(viewUid))) {
+            await navigate("/account", { ...options, force: true });
+            return;
+          }
+        }
+      } else {
+        AccountView.clear();
+      }
+
+      await PageController.change("account", {
+        ...options,
+        // switching between your own and another user's stats keeps the same page active
+        force:
+          options.force === true ||
+          (ActivePage.get() === "account" &&
+            previousViewedUid !== AccountView.getViewedUid()),
+      });
     },
   },
   {

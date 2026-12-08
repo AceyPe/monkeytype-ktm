@@ -1,4 +1,5 @@
 import * as DB from "../db";
+import * as AccountView from "../states/account-view";
 import * as ResultFilters from "../elements/account/result-filters";
 import * as ThemeColors from "../elements/theme-colors";
 import * as ChartController from "../controllers/chart-controller";
@@ -124,7 +125,7 @@ function buildResultRow(result: SnapshotResult<Mode>): HTMLTableRowElement {
   if (result.tags !== undefined && result.tags.length > 0) {
     tagNames = "";
     result.tags.forEach((tag) => {
-      DB.getSnapshot()?.tags?.forEach((snaptag) => {
+      AccountView.getAccountSnapshot()?.tags?.forEach((snaptag) => {
         if (tag === snaptag._id) {
           tagNames += snaptag.display + ", ";
         }
@@ -144,11 +145,15 @@ function buildResultRow(result: SnapshotResult<Mode>): HTMLTableRowElement {
   const icon =
     result.tags !== undefined && result.tags.length > 1 ? "fa-tags" : "fa-tag";
 
-  const resultTagsButton = `<button class="textButton resultEditTagsButton ${
-    isActive ? "active" : ""
-  }" data-result-id="${
-    result._id
-  }" data-tags='${restags}' aria-label="${tagNames}" data-balloon-pos="up"><i class="fas fa-fw ${icon}"></i></button>`;
+  const resultTagsButton = AccountView.isViewingOtherUser()
+    ? `<span class="resultTagsReadOnly ${
+        isActive ? "active" : ""
+      }" aria-label="${tagNames}" data-balloon-pos="up"><i class="fas fa-fw ${icon}"></i></span>`
+    : `<button class="textButton resultEditTagsButton ${
+        isActive ? "active" : ""
+      }" data-result-id="${
+        result._id
+      }" data-tags='${restags}' aria-label="${tagNames}" data-balloon-pos="up"><i class="fas fa-fw ${icon}"></i></button>`;
 
   let pb = "";
   if (result.isPb) {
@@ -219,7 +224,7 @@ async function fillContent(): Promise<void> {
   console.log("updating account page");
   ThemeColors.update();
 
-  const snapshot = DB.getSnapshot();
+  const snapshot = AccountView.getAccountSnapshot();
   if (!snapshot) return;
 
   PbTables.update(snapshot.personalBests);
@@ -288,7 +293,7 @@ async function fillContent(): Promise<void> {
   filteredResults = [];
   $(".pageAccount .history table tbody").empty();
 
-  DB.getSnapshot()?.results?.forEach((result) => {
+  AccountView.getAccountSnapshot()?.results?.forEach((result) => {
     // totalSeconds += tt;
 
     //apply filters
@@ -446,14 +451,16 @@ async function fillContent(): Promise<void> {
       let tagHide = true;
       if (result.tags === undefined || result.tags.length === 0) {
         //no tags, show when no tag is enabled
-        if ((DB.getSnapshot()?.tags?.length ?? 0) > 0) {
+        if ((AccountView.getAccountSnapshot()?.tags?.length ?? 0) > 0) {
           if (ResultFilters.getFilter("tags", "none")) tagHide = false;
         } else {
           tagHide = false;
         }
       } else {
         //tags exist
-        const validTags = DB.getSnapshot()?.tags?.map((t) => t._id);
+        const validTags = AccountView.getAccountSnapshot()?.tags?.map(
+          (t) => t._id,
+        );
 
         if (validTags === undefined) return;
 
@@ -979,6 +986,13 @@ async function fillContent(): Promise<void> {
 }
 
 export async function downloadResults(offset?: number): Promise<void> {
+  if (AccountView.isViewingOtherUser()) {
+    if (await AccountView.downloadResults(offset)) {
+      ResultFilters.updateActive();
+    }
+    return;
+  }
+
   const results = await DB.getUserResults(offset);
   if (!results && !ConnectionState.get()) {
     Notifications.add("Could not get results - you are offline", -1, {
@@ -1009,7 +1023,7 @@ export function updateTagsForResult(resultId: string, tagIds: string[]): void {
 
   if (tagIds.length > 0) {
     for (const tag of tagIds) {
-      DB.getSnapshot()?.tags?.forEach((snaptag) => {
+      AccountView.getAccountSnapshot()?.tags?.forEach((snaptag) => {
         if (tag === snaptag._id) {
           tagNames.push(snaptag.display);
         }
@@ -1103,9 +1117,15 @@ $(".pageAccount").on("click", ".miniResultChartButton", async (event) => {
     target.html('<i class="fas fa-fw fa-spin fa-circle-notch"></i>');
     Loader.show();
 
-    const response = await Ape.results.getById({
-      params: { resultId: result._id },
-    });
+    const viewedUid = AccountView.getViewedUid();
+    const response =
+      viewedUid !== undefined
+        ? await Ape.results.getByIdForUserAsAdmin({
+            params: { uid: viewedUid, resultId: result._id },
+          })
+        : await Ape.results.getById({
+            params: { resultId: result._id },
+          });
     Loader.hide();
 
     target.html('<i class="fas fa-fw fa-chart-line"></i>');
@@ -1120,7 +1140,7 @@ $(".pageAccount").on("click", ".miniResultChartButton", async (event) => {
 
     //update local cache
     result.chartData = chartData;
-    const dbResult = DB.getSnapshot()?.results?.find(
+    const dbResult = AccountView.getAccountSnapshot()?.results?.find(
       (it) => it._id === result._id,
     );
     if (dbResult !== undefined) {
@@ -1167,7 +1187,7 @@ $(".pageAccount .content .group.aboveHistory .exportCSV").on("click", () => {
 });
 
 $(".pageAccount .profile").on("click", ".details .copyLink", () => {
-  const snapshot = DB.getSnapshot();
+  const snapshot = AccountView.getAccountSnapshot();
   if (!snapshot) return;
   const { name } = snapshot;
   const url = `${location.origin}/profile/${name}`;
@@ -1183,7 +1203,7 @@ $(".pageAccount .profile").on("click", ".details .copyLink", () => {
 });
 
 $(".pageAccount button.loadMoreResults").on("click", async () => {
-  const offset = DB.getSnapshot()?.results?.length ?? 0;
+  const offset = AccountView.getAccountSnapshot()?.results?.length ?? 0;
 
   Loader.show();
   ResultBatches.disableButton();
@@ -1192,6 +1212,29 @@ $(".pageAccount button.loadMoreResults").on("click", async () => {
   await fillContent();
   Loader.hide();
 });
+
+/** Marks the page as an admin's read-only view of another user, or clears it. */
+function updateAdminViewBanner(): void {
+  const viewing = AccountView.isViewingOtherUser();
+  const content = $(".pageAccount .content");
+  content.find(".adminViewBanner").remove();
+  content.toggleClass("adminView", viewing);
+  content.find(".profile .editProfileButton").toggleClass("hidden", viewing);
+
+  if (!viewing) return;
+
+  const name = AccountView.getAccountSnapshot()?.name ?? "";
+  const uid = AccountView.getViewedUid() ?? "";
+  const banner = $(
+    `<div class="adminViewBanner"><i class="fas icon fa-user-shield"></i><p></p><a class="button" router-link></a></div>`,
+  );
+  banner.find("p").text(`Admin view: you are viewing ${name}'s account stats`);
+  banner
+    .find("a")
+    .attr("href", `/profile/${encodeURIComponent(uid)}?isUid`)
+    .text("back to profile");
+  content.prepend(banner);
+}
 
 ConfigEvent.subscribe((eventKey) => {
   if (ActivePage.get() === "account" && eventKey === "typingSpeedUnit") {
@@ -1205,14 +1248,14 @@ export const page = new Page<undefined>({
   path: "/account",
   loadingOptions: {
     loadingMode: () => {
-      if (DB.getSnapshot()?.results === undefined) {
+      if (AccountView.getAccountSnapshot()?.results === undefined) {
         return "sync";
       } else {
         return "none";
       }
     },
     loadingPromise: async () => {
-      if (DB.getSnapshot() === null) {
+      if (AccountView.getAccountSnapshot() === null) {
         throw new Error(
           "Looks like your account data didn't download correctly. Please refresh the page.<br>If this error persists, please contact support.",
         );
@@ -1230,11 +1273,12 @@ export const page = new Page<undefined>({
   },
   afterHide: async (): Promise<void> => {
     reset();
+    $(".pageAccount .content .adminViewBanner").remove();
     Skeleton.remove("pageAccount");
   },
   beforeShow: async (): Promise<void> => {
     Skeleton.append("pageAccount", "main");
-    const snapshot = DB.getSnapshot();
+    const snapshot = AccountView.getAccountSnapshot();
     await ResultFilters.appendDropdowns(update);
     ResultFilters.updateActive();
     await Misc.sleep(0);
@@ -1261,10 +1305,15 @@ export const page = new Page<undefined>({
       });
     }
 
+    updateAdminViewBanner();
+
     await update().then(() => {
       void updateChartColors();
       $(".pageAccount .content .accountVerificatinNotice").remove();
-      if (getAuthenticatedUser()?.emailVerified === false) {
+      if (
+        !AccountView.isViewingOtherUser() &&
+        getAuthenticatedUser()?.emailVerified === false
+      ) {
         $(".pageAccount .content").prepend(
           `<div class="accountVerificatinNotice"><i class="fas icon fa-exclamation-triangle"></i><p>Your email address is still not verified</p><button class="sendVerificationEmail">resend verification email</button></div>`,
         );

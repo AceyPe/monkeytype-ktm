@@ -5,9 +5,23 @@
 import { Resend } from "resend";
 import MonkeyError from "../../utils/error";
 import { MonkeyResponse } from "../../utils/monkey-response";
-import { ContactRequest } from "@monkeytype/contracts/contact";
+import {
+  ContactReportUserRequest,
+  ContactRequest,
+} from "@monkeytype/contracts/contact";
 import { MonkeyRequest } from "../types";
 import Logger from "../../utils/logger";
+import * as UserDAL from "../../dal/user";
+import { getFrontendUrl } from "../../utils/misc";
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 let resendClient: Resend | undefined = undefined;
 
@@ -93,6 +107,84 @@ export async function sendContactMessage(
     throw new MonkeyError(
       500,
       "An error occurred while sending your message. Please try again later.",
+      errorMessage,
+    );
+  }
+}
+
+export async function sendUserReport(
+  req: MonkeyRequest<undefined, ContactReportUserRequest>,
+): Promise<MonkeyResponse<{ success: boolean }>> {
+  const { uid: reportedUid, name: reportedName, message } = req.body;
+  const { uid: reporterUid, email: reporterEmail } = req.ctx.decodedToken;
+
+  const receiverEmail = process.env["CONTACT_RECEIVER_EMAIL"];
+  const fromEmail = "IEEE KTM <noreply@api.ieeektm.org>";
+
+  if (!receiverEmail) {
+    throw new MonkeyError(
+      500,
+      "Contact receiver email is not configured. Please set CONTACT_RECEIVER_EMAIL in environment variables.",
+    );
+  }
+
+  let reporterName: string | undefined = undefined;
+  if (reporterUid) {
+    try {
+      reporterName = (
+        await UserDAL.getPartialUser(reporterUid, "user report", ["name"])
+      ).name;
+    } catch {
+      reporterName = undefined;
+    }
+  }
+
+  const profileUrl = `${getFrontendUrl().replace(/\/$/, "")}/profile/${encodeURIComponent(reportedName)}`;
+  const reporterLine = reporterUid
+    ? `${escapeHtml(reporterName ?? "-")} (uid: ${escapeHtml(reporterUid)}${
+        reporterEmail ? `, email: ${escapeHtml(reporterEmail)}` : ""
+      })`
+    : "Anonymous (not signed in)";
+
+  try {
+    const client = getResendClient();
+
+    const result = await client.emails.send({
+      from: fromEmail,
+      to: receiverEmail,
+      ...(reporterEmail ? { replyTo: reporterEmail } : {}),
+      subject: `User Report: ${reportedName}`,
+      html: `
+      <h2>User Report</h2>
+      <p><strong>Reported user:</strong> <a href="${escapeHtml(profileUrl)}">${escapeHtml(reportedName)}</a> (uid: ${escapeHtml(reportedUid)})</p>
+      <p><strong>Reported by:</strong> ${reporterLine}</p>
+      <p><strong>Why are you reporting this user?</strong></p>
+      <p>${escapeHtml(message).replace(/\n/g, "<br>")}</p>
+    `,
+    });
+
+    if (result.error) {
+      throw new MonkeyError(
+        500,
+        "Failed to send report. Please try again later.",
+        JSON.stringify(result.error),
+      );
+    }
+
+    Logger.info(
+      `User report submitted for ${reportedUid} by ${reporterUid || "anonymous"}`,
+    );
+
+    return new MonkeyResponse("Report sent successfully", { success: true });
+  } catch (error) {
+    if (error instanceof MonkeyError) {
+      throw error;
+    }
+
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    throw new MonkeyError(
+      500,
+      "An error occurred while sending your report. Please try again later.",
       errorMessage,
     );
   }

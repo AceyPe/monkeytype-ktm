@@ -1,6 +1,7 @@
 import * as Misc from "../../utils/misc";
 import * as Strings from "../../utils/strings";
 import * as DB from "../../db";
+import { getAccountSnapshot } from "../../states/account-view";
 import Config from "../../config";
 import * as Notifications from "../notifications";
 import Ape from "../../ape/index";
@@ -273,7 +274,7 @@ function setAllFilters(group: ResultFiltersGroup, value: boolean): void {
 }
 
 export function loadTags(): void {
-  const snapshot = DB.getSnapshot();
+  const snapshot = getAccountSnapshot();
 
   if (snapshot === undefined) return;
 
@@ -428,7 +429,7 @@ export function updateActive(): void {
         ret += aboveChartDisplay.tags?.array
           ?.map((id) => {
             if (id === "none") return id;
-            const snapshot = DB.getSnapshot();
+            const snapshot = getAccountSnapshot();
             if (snapshot === undefined) return id;
             const name = snapshot.tags?.find((t) => t._id === id);
             if (name !== undefined) {
@@ -661,7 +662,7 @@ $(".pageAccount .topFilters button.currentConfigFilter").on("click", () => {
 
   filters.tags["none"] = true;
 
-  DB.getSnapshot()?.tags?.forEach((tag) => {
+  getAccountSnapshot()?.tags?.forEach((tag) => {
     if (tag.active === true) {
       filters.tags["none"] = false;
       filters.tags[tag._id] = true;
@@ -748,7 +749,7 @@ let selectChangeCallbackFn: () => void = () => {
 };
 
 export function updateTagsDropdownOptions(): void {
-  const snapshot = DB.getSnapshot();
+  const snapshot = getAccountSnapshot();
 
   if (snapshot === undefined) {
     return;
@@ -797,7 +798,7 @@ export async function appendDropdowns(
   selectChangeCallback: () => void,
 ): Promise<void> {
   //snapshot at this point is guaranteed to exist
-  const snapshot = DB.getSnapshot() as Snapshot;
+  const snapshot = getAccountSnapshot() as Snapshot;
 
   tagDropdownUpdate(snapshot);
 

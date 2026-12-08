@@ -1,4 +1,5 @@
 import * as DB from "../db";
+import * as AccountView from "../states/account-view";
 import { format as dateFormat } from "date-fns/format";
 import { differenceInDays } from "date-fns/differenceInDays";
 import * as Misc from "../utils/misc";
@@ -98,13 +99,16 @@ export async function update(
   )
     return;
 
+  // an admin viewing another user's account page sees that user's public
+  // identity, not the identity stored in the admin's own login token
+  const isOwnAccount = where === "account" && !AccountView.isViewingOtherUser();
+
   const avatar = details.find(".avatarAndName .avatar");
-  const geocodeAvatarUrl =
-    where === "profile"
-      ? getAvatarUrlFromGeocode(profile.geocode)
-      : (getAvatarUrlFromStoredTokenGeocode() ??
-        getAvatarUrlFromGeocode(profile.geocode) ??
-        undefined);
+  const geocodeAvatarUrl = !isOwnAccount
+    ? getAvatarUrlFromGeocode(profile.geocode)
+    : (getAvatarUrlFromStoredTokenGeocode() ??
+      getAvatarUrlFromGeocode(profile.geocode) ??
+      undefined);
   avatar.replaceWith(
     getAvatarElement(
       {
@@ -132,7 +136,7 @@ export async function update(
     details.find(".allBadges").empty().append(restHtml);
   }
 
-  if (where === "profile") {
+  if (!isOwnAccount) {
     const displayName = getPublicProfileDisplayName(profile);
     if (displayName !== "") {
       details.find(".name").text(displayName);
@@ -193,7 +197,7 @@ export async function update(
   }
 
   if (where === "account") {
-    const results = DB.getSnapshot()?.results;
+    const results = AccountView.getAccountSnapshot()?.results;
     const lastResult = results?.[0];
 
     const streakOffset = (profile as Snapshot).streakHourOffset;
@@ -439,7 +443,7 @@ export async function update(
     details.addClass("both");
   }
 
-  if (where === "account") {
+  if (isOwnAccount) {
     refreshAccountProfileIdentity(details, profile);
   }
 

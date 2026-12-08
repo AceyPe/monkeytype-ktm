@@ -155,6 +155,7 @@ const state = {
     regionFilter: "" as RegionCode | "",
     sectionFilter: "",
     statusFilter: "",
+    search: "",
   },
   analytics: {
     range: "allTime" as AnalyticsRange,
@@ -637,6 +638,11 @@ function updateAdminsOnlyButtons(): void {
 }
 
 function ensureUsersFilters(): void {
+  // the page markup is rebuilt on every visit; put the active search back
+  const searchInput = pageElement.find(".usersTableToolbar .usersSearch");
+  if (!searchInput.is(":focus")) {
+    searchInput.val(state.usersFilters.search);
+  }
   if (usersFiltersInitialized) return;
   initDashboardUsersFilters(handleUsersFilterChange);
   usersFiltersInitialized = true;
@@ -698,10 +704,11 @@ function renderUsersList(): void {
       state.usersFilters.adminsOnly ||
       state.usersFilters.regionFilter !== "" ||
       state.usersFilters.sectionFilter !== "" ||
-      state.usersFilters.statusFilter !== "";
+      state.usersFilters.statusFilter !== "" ||
+      state.usersFilters.search !== "";
     list.append(
       `<div class="empty">${
-        hasFilters ? "No users match these filters" : "No users found"
+        hasFilters ? "No users match your search and filters" : "No users found"
       }</div>`,
     );
     return;
@@ -742,6 +749,11 @@ function renderUsersList(): void {
           ? `<button type="button" class="removeMiniCreatorAction" data-uid="${uidAttr}">remove mini-contest creator</button>`
           : `<button type="button" class="setMiniCreatorAction" data-uid="${uidAttr}">set as mini-contest creator</button>`;
 
+      const copyEmailAction =
+        user.email !== undefined && user.email !== ""
+          ? `<button type="button" class="copyEmailAction" data-email="${escapeHtml(user.email)}"><i class="fas fa-fw fa-copy"></i> copy email</button>`
+          : `<button type="button" class="copyEmailAction" disabled title="This user has no email address"><i class="fas fa-fw fa-copy"></i> copy email</button>`;
+
       return `
         <tr>
           <td>
@@ -771,6 +783,7 @@ function renderUsersList(): void {
                 <i class="fas fa-ellipsis-h"></i>
               </button>
               <div class="userActionsMenu hidden">
+                ${copyEmailAction}
                 ${setAdminAction}
                 ${removeAdminAction}
                 ${miniCreatorAction}
@@ -1059,6 +1072,7 @@ async function fetchUsers(): Promise<void> {
       ...(filters.statusFilter !== ""
         ? { statusFilter: filters.statusFilter }
         : {}),
+      ...(filters.search !== "" ? { search: filters.search } : {}),
     },
   });
 
@@ -1796,6 +1810,36 @@ pageElement.on("click", ".userActionsButton", function (event) {
 
 pageElement.on("click", ".userActionsMenu", (event) => {
   event.stopPropagation();
+});
+
+pageElement.on("click", ".copyEmailAction", function () {
+  const email = $(this).attr("data-email");
+  if (email === undefined || email === "") return;
+  closeUserActionsMenus();
+  navigator.clipboard.writeText(email).then(
+    () => {
+      Notifications.add("Email copied to clipboard", 1);
+    },
+    () => {
+      Notifications.add(`Could not copy to clipboard. Email: ${email}`, 0, {
+        duration: 10,
+      });
+    },
+  );
+});
+
+let usersSearchTimeout: ReturnType<typeof setTimeout> | undefined;
+
+pageElement.on("input", ".usersTableToolbar .usersSearch", function () {
+  const value = ($(this).val() as string).trim();
+  clearTimeout(usersSearchTimeout);
+  // wait for a pause in typing instead of querying on every key
+  usersSearchTimeout = setTimeout(() => {
+    if (value === state.usersFilters.search) return;
+    state.usersFilters.search = value;
+    state.usersPage = 0;
+    void fetchUsers();
+  }, 300);
 });
 
 pageElement.on("click", ".setAdminAction", function () {

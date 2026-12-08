@@ -518,6 +518,11 @@ export const limits = {
     max: 5,
   },
 
+  contactReportUser: {
+    window: "hour",
+    max: 5,
+  },
+
   // Google Analytics admin dashboard
   analyticsGet: {
     window: "minute",

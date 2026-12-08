@@ -86,18 +86,33 @@
         <i class="fas fa-fw fa-crown"></i>
       </div>
     </button> -->
-    <a
-      class="textButton view-leaderboards"
-      href="/leaderboards"
+    <!--
+      Leaderboards are hidden during the 2026 marathon (see
+      ts/constants/leaderboards-visibility.ts). To bring them back, restore:
+      <a
+        class="textButton view-leaderboards"
+        href="/leaderboards"
+        onclick="this.blur()"
+        router-link
+        title="leaderboards"
+      >
+        ...same icon and label as below...
+      </a>
+    -->
+    <button
+      type="button"
+      class="textButton view-leaderboards leaderboardsHidden"
+      aria-disabled="true"
+      aria-label="Leaderboards are hidden until the 2026 marathon concludes."
+      data-balloon-pos="down"
+      data-balloon-length="medium"
       onclick="this.blur()"
-      router-link
-      title="leaderboards"
     >
       <div class="icon">
         <i class="fas fa-fw fa-crown"></i>
       </div>
       <span class="label">Leaderboards</span>
-    </a>
+    </button>
     <div>
       <a
         class="textButton view-about"

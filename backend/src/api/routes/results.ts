@@ -8,6 +8,14 @@ export default s.router(resultsContract, {
   get: {
     handler: async (r) => callController(ResultController.getResults)(r),
   },
+  getForUserAsAdmin: {
+    handler: async (r) =>
+      callController(ResultController.getResultsForUserAsAdmin)(r),
+  },
+  getByIdForUserAsAdmin: {
+    handler: async (r) =>
+      callController(ResultController.getResultByIdForUserAsAdmin)(r),
+  },
   getById: {
     handler: async (r) => callController(ResultController.getResultById)(r),
   },

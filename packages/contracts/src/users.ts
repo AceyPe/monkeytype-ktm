@@ -77,6 +77,15 @@ export const ListUsersPageQuerySchema = z
       .min(1)
       .optional()
       .describe('status code (e.g. "AC"), or "none" for users without one'),
+    search: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe(
+        "matches name, first/last name, email or uid; every word must match",
+      ),
   })
   .strict();
 export type ListUsersPageQuery = z.infer<typeof ListUsersPageQuerySchema>;
@@ -443,6 +452,11 @@ export const AcsResponseSchema = responseWithData(
 );
 export type AcsResponse = z.infer<typeof AcsResponseSchema>;
 
+export const AdminUserUidPathSchema = z.object({
+  uid: z.string().min(1).max(128),
+});
+export type AdminUserUidPath = z.infer<typeof AdminUserUidPathSchema>;
+
 const c = initContract();
 
 export const usersContract = c.router(
@@ -457,6 +471,21 @@ export const usersContract = c.router(
       },
       metadata: meta({
         rateLimit: "userGet",
+      }),
+    },
+    getAsAdmin: {
+      summary: "get user data (admin)",
+      description:
+        "Get another user's full account data, as returned to that user by GET /users. Admin only.",
+      method: "GET",
+      path: "/admin/:uid/data",
+      pathParams: AdminUserUidPathSchema,
+      responses: {
+        200: GetUserResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+        requirePermission: "admin",
       }),
     },
     getAdminStatus: {

@@ -1,4 +1,4 @@
-import * as DB from "../db";
+import { getAccountSnapshot } from "../states/account-view";
 import * as ServerConfiguration from "../ape/server-configuration";
 import { blendTwoHexColors } from "../utils/colors";
 import * as ThemeColors from "../elements/theme-colors";
@@ -13,7 +13,7 @@ export function show(): void {
 }
 
 export async function update(): Promise<void> {
-  const results = DB.getSnapshot()?.results;
+  const results = getAccountSnapshot()?.results;
 
   if (results === undefined) {
     console.error(
@@ -25,7 +25,7 @@ export async function update(): Promise<void> {
 
   enableButton();
 
-  const completedTests = DB.getSnapshot()?.typingStats?.completedTests ?? 0;
+  const completedTests = getAccountSnapshot()?.typingStats?.completedTests ?? 0;
   const percentageDownloaded = Math.round(
     (results.length / completedTests) * 100,
   );
@@ -33,7 +33,7 @@ export async function update(): Promise<void> {
     regularUser: 0,
     premiumUser: 0,
   };
-  const currentLimit = DB.getSnapshot()?.isPremium
+  const currentLimit = getAccountSnapshot()?.isPremium
     ? limits.premiumUser
     : limits.regularUser;
   const percentageLimit = Math.round((results?.length / currentLimit) * 100);
@@ -82,7 +82,7 @@ export async function update(): Promise<void> {
     disableButton();
     updateButtonText("limit reached");
 
-    // if (DB.getSnapshot()?.isPremium === false) {
+    // if (getAccountSnapshot()?.isPremium === false) {
     //   text.html(
     //     `<br>Want to load up to ${limits?.premiumUser} results and gain access to more perks? Join Monkeytype Premium.<br>`
     //   );
@@ -104,13 +104,13 @@ export function updateButtonText(text: string): void {
 
 export function showOrHideIfNeeded(): void {
   //for now, just hide if not premium - will show this to everyone later
-  const isPremium = DB.getSnapshot()?.isPremium ?? false;
+  const isPremium = getAccountSnapshot()?.isPremium ?? false;
   if (!isPremium) {
     hide();
     return;
   }
 
-  const completed = DB.getSnapshot()?.typingStats?.completedTests ?? 0;
+  const completed = getAccountSnapshot()?.typingStats?.completedTests ?? 0;
   const batchSize = ServerConfiguration.get()?.results.maxBatchSize ?? 0;
 
   //no matter if premium or not, if the user is below the initial batch, hide the element

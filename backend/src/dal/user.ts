@@ -415,7 +415,17 @@ export type AdminUsersPageOptions = {
   sectionFilter?: string;
   /** Status code (e.g. "AC") or ADMIN_USERS_NO_STATUS_FILTER. */
   statusFilter?: string;
+  /** Free text; every word must match the name, first/last name, email or uid. */
+  search?: string;
 };
+
+const ADMIN_USERS_SEARCH_FIELDS = [
+  "name",
+  "firstName",
+  "lastName",
+  "email",
+  "uid",
+] as const;
 
 function exactCaseInsensitive(value: string): {
   $regex: string;
@@ -458,6 +468,20 @@ function buildAdminUsersFilter(
     });
   } else if (status !== "") {
     conditions.push({ status: exactCaseInsensitive(status) });
+  }
+
+  // "fares jeb" finds Fares Jebril: each word may match a different field
+  const searchWords = (options.search?.trim() ?? "")
+    .split(/\s+/)
+    .filter((word) => word !== "")
+    .slice(0, 5);
+  for (const word of searchWords) {
+    const pattern = { $regex: escapeRegex(word), $options: "i" };
+    conditions.push({
+      $or: ADMIN_USERS_SEARCH_FIELDS.map(
+        (field) => ({ [field]: pattern }) as Filter<DBUser>,
+      ),
+    });
   }
 
   return conditions.length === 0 ? {} : { $and: conditions };

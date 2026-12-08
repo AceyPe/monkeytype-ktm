@@ -72,6 +72,7 @@ import {
   GetTestActivityResponse,
   GetUserInboxResponse,
   GetUserResponse,
+  AdminUserUidPath,
   GetAdminStatusResponse,
   ListUsersResponse,
   ListUsersPageQuery,
@@ -103,6 +104,7 @@ import * as ConnectionsDal from "../../dal/connections";
 import { PersonalBest } from "@monkeytype/schemas/shared";
 import * as SamlUtils from "../../utils/saml";
 import Logger from "../../utils/logger";
+import { Configuration } from "@monkeytype/schemas/configuration";
 import * as AdminUidsDal from "../../dal/admin-uids";
 
 async function verifyCaptcha(captcha: string): Promise<void> {
@@ -812,6 +814,46 @@ export async function getUser(req: MonkeyRequest): Promise<GetUserResponse> {
     }
   }
 
+  const agentLog = buildAgentLog(req);
+  void addLog("user_data_requested", agentLog, uid);
+  void UserDAL.logIpAddress(uid, agentLog.ip, userInfo);
+
+  if (!userInfo.name) {
+    userInfo.needsToChangeName = true;
+    await UserDAL.flagForNameChange(uid);
+  }
+
+  return new MonkeyResponse(
+    "User data retrieved",
+    await buildUserData(uid, userInfo, req.ctx.configuration),
+  );
+}
+
+/**
+ * Admin only: the same data GET /users returns, for any user.
+ * Read only: does not log the target's IP or flag them for a name change.
+ */
+export async function getUserAsAdmin(
+  req: MonkeyRequest<undefined, undefined, AdminUserUidPath>,
+): Promise<GetUserResponse> {
+  const { uid: adminUid } = req.ctx.decodedToken;
+  const { uid } = req.params;
+
+  const userInfo = await UserDAL.getUser(uid, "get user as admin");
+
+  void addImportantLog("admin_user_data_viewed", { uid }, adminUid);
+
+  return new MonkeyResponse(
+    "User data retrieved",
+    await buildUserData(uid, userInfo, req.ctx.configuration),
+  );
+}
+
+async function buildUserData(
+  uid: string,
+  userInfo: UserDAL.DBUser,
+  configuration: Configuration,
+): Promise<GetUserResponse["data"]> {
   userInfo.personalBests ??= {
     time: {},
     words: {},
@@ -820,18 +862,9 @@ export async function getUser(req: MonkeyRequest): Promise<GetUserResponse> {
     custom: {},
   };
 
-  const agentLog = buildAgentLog(req);
-  void addLog("user_data_requested", agentLog, uid);
-  void UserDAL.logIpAddress(uid, agentLog.ip, userInfo);
-
   let inboxUnreadSize = 0;
-  if (req.ctx.configuration.users.inbox.enabled) {
+  if (configuration.users.inbox.enabled) {
     inboxUnreadSize = userInfo.inbox?.filter((mail) => !mail.read).length ?? 0;
-  }
-
-  if (!userInfo.name) {
-    userInfo.needsToChangeName = true;
-    await UserDAL.flagForNameChange(uid);
   }
 
   const isPremium = await UserDAL.checkIfUserIsPremium(uid, userInfo);
@@ -864,10 +897,10 @@ export async function getUser(req: MonkeyRequest): Promise<GetUserResponse> {
     testActivity,
   };
 
-  return new MonkeyResponse("User data retrieved", {
+  return {
     ...userData,
     inboxUnreadSize: inboxUnreadSize,
-  });
+  };
 }
 
 export async function getAdminStatus(

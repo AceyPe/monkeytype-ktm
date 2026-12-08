@@ -1,4 +1,5 @@
 import { navigate } from "../../controllers/route-controller";
+import { LEADERBOARDS_HIDDEN } from "../../constants/leaderboards-visibility";
 import { isAuthenticated } from "../../firebase";
 import { toggleFullscreen } from "../../utils/misc";
 import { Command } from "../types";
@@ -18,6 +19,7 @@ const commands: Command[] = [
     display: "View Leaderboards",
     alias: "navigate go to",
     icon: "fa-crown",
+    visible: !LEADERBOARDS_HIDDEN,
     exec: (): void => {
       void navigate("/leaderboards");
     },

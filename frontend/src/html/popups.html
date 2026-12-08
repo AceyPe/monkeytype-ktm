@@ -1003,31 +1003,25 @@
   </div>
 </dialog>
 <dialog id="userReportModal" class="modalWrapper hidden">
-  <div class="modal">
+  <form class="modal" novalidate>
     <div class="title">Report a user</div>
-    <div class="text">
-      Please report users responsibly and add comments in English only. Misuse
-      may result in you losing access to this feature.
-    </div>
     <label>user</label>
     <div class="user"></div>
-    <label>reason</label>
-    <select name="report-reason" class="reason">
-      <option value="Inappropriate name">Inappropriate name</option>
-      <option value="Inappropriate bio">Inappropriate bio</option>
-      <option value="Inappropriate social links">
-        Inappropriate social links
-      </option>
-      <option value="Suspected cheating">Suspected cheating</option>
-    </select>
-    <label>comment</label>
-    <textarea class="comment" type="text" autocomplete="off"></textarea>
-    <div
-      class="g-recaptcha"
-      data-sitekey="6Lc-V8McAAAAAJ7s6LGNe7MBZnRiwbsbiWts87aj"
-    ></div>
-    <button>Report</button>
-  </div>
+    <label for="userReportMessage">Why are you reporting this user?</label>
+    <textarea
+      id="userReportMessage"
+      class="comment"
+      name="message"
+      autocomplete="off"
+      rows="5"
+      required
+      placeholder="Tell us what happened"
+    ></textarea>
+    <div class="buttons">
+      <button type="submit" class="submitBtn">Submit</button>
+      <button type="button" class="cancelBtn">Cancel</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="quoteApproveModal" class="modalWrapper hidden">
   <div class="modal">

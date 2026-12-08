@@ -27,6 +27,18 @@ export const ContactResponseSchema = responseWithData(
 
 export type ContactResponse = z.infer<typeof ContactResponseSchema>;
 
+export const ContactReportUserRequestSchema = z
+  .object({
+    uid: z.string().min(1).max(100),
+    name: z.string().min(1).max(100),
+    message: z.string().trim().min(10).max(2000),
+  })
+  .strict();
+
+export type ContactReportUserRequest = z.infer<
+  typeof ContactReportUserRequestSchema
+>;
+
 const c = initContract();
 export const contactContract = c.router(
   {
@@ -44,6 +56,23 @@ export const contactContract = c.router(
           isPublic: true,
         },
         rateLimit: "contactSend",
+        openApiTags: "contact",
+      }),
+    },
+    reportUser: {
+      summary: "report user",
+      description: "Report a user profile to the team via email",
+      method: "POST",
+      path: "/report-user",
+      body: ContactReportUserRequestSchema,
+      responses: {
+        200: ContactResponseSchema,
+      },
+      metadata: meta({
+        authenticationOptions: {
+          isPublic: true,
+        },
+        rateLimit: "contactReportUser",
         openApiTags: "contact",
       }),
     },

@@ -1296,6 +1296,12 @@ body.darkMode {
       line-height: 1.2rem;
       min-height: 5rem;
     }
+
+    .buttons {
+      display: grid;
+      gap: 1rem;
+      grid-template-columns: 1fr 1fr;
+    }
   }
 }
 

@@ -11,6 +11,7 @@ import {
 } from "./elements/test-activity-calendar";
 import * as Loader from "./elements/loader";
 
+import { ResultMinified } from "@monkeytype/schemas/results";
 import { Badge, CustomTheme } from "@monkeytype/schemas/users";
 import { Config, Difficulty } from "@monkeytype/schemas/configs";
 import {
@@ -49,7 +50,7 @@ function getBodyData(body: unknown): unknown {
   return body["data"];
 }
 
-type SnapshotUserPayload = {
+export type SnapshotUserPayload = {
   name?: unknown;
   email?: unknown;
   uid?: unknown;
@@ -129,6 +130,163 @@ export function setSnapshot(
   }
 }
 
+/**
+ * Copies the account data returned by GET /users (or the admin variant of it)
+ * onto a snapshot. `fallbackUser` fills in name, email and uid when missing.
+ */
+export function applyUserData(
+  snap: Snapshot,
+  safeUser: SnapshotUserPayload,
+  fallbackUser?: { uid: string; email: string | null } | null,
+): void {
+  const authenticatedUser = fallbackUser;
+  snap.name =
+    typeof safeUser.name === "string"
+      ? safeUser.name
+      : (authenticatedUser?.uid ?? "");
+  snap.email =
+    typeof safeUser.email === "string"
+      ? safeUser.email
+      : (authenticatedUser?.email ?? "");
+  snap.uid =
+    typeof safeUser.uid === "string"
+      ? safeUser.uid
+      : (authenticatedUser?.uid ?? "");
+  snap.mongoId = typeof safeUser.mongoId === "string" ? safeUser.mongoId : "";
+  if (isRecord(safeUser.personalBests)) {
+    snap.personalBests = safeUser.personalBests as PersonalBests;
+  }
+
+  for (const mode of ["time", "words", "quote", "zen", "custom"]) {
+    snap.personalBests[mode as keyof PersonalBests] ??= {};
+  }
+
+  snap.banned = safeUser.banned as Snapshot["banned"];
+  snap.lbOptOut = safeUser.lbOptOut as Snapshot["lbOptOut"];
+  snap.verified = safeUser.verified as Snapshot["verified"];
+  snap.discordId = safeUser.discordId as Snapshot["discordId"];
+  snap.discordAvatar = safeUser.discordAvatar as Snapshot["discordAvatar"];
+  snap.needsToChangeName = safeUser.needsToChangeName as
+    | Snapshot["needsToChangeName"]
+    | undefined;
+  snap.typingStats = {
+    timeTyping:
+      typeof safeUser.timeTyping === "number" ? safeUser.timeTyping : 0,
+    startedTests:
+      typeof safeUser.startedTests === "number" ? safeUser.startedTests : 0,
+    completedTests:
+      typeof safeUser.completedTests === "number" ? safeUser.completedTests : 0,
+  };
+  snap.quoteMod = safeUser.quoteMod as Snapshot["quoteMod"];
+  snap.favoriteQuotes = isRecord(safeUser.favoriteQuotes)
+    ? (safeUser.favoriteQuotes as Snapshot["favoriteQuotes"])
+    : {};
+  snap.quoteRatings = safeUser.quoteRatings as Snapshot["quoteRatings"];
+  snap.details = isRecord(safeUser.profileDetails)
+    ? (safeUser.profileDetails as Snapshot["details"])
+    : undefined;
+  snap.addedAt = typeof safeUser.addedAt === "number" ? safeUser.addedAt : 0;
+  snap.inventory = isRecord(safeUser.inventory)
+    ? (safeUser.inventory as Snapshot["inventory"])
+    : undefined;
+  snap.xp = typeof safeUser.xp === "number" ? safeUser.xp : 0;
+  snap.inboxUnreadSize =
+    typeof safeUser.inboxUnreadSize === "number" ? safeUser.inboxUnreadSize : 0;
+  snap.streak = isRecord(safeUser.streak)
+    ? typeof safeUser.streak["length"] === "number"
+      ? (safeUser.streak["length"] as number)
+      : 0
+    : 0;
+  snap.maxStreak = isRecord(safeUser.streak)
+    ? typeof safeUser.streak["maxLength"] === "number"
+      ? (safeUser.streak["maxLength"] as number)
+      : 0
+    : 0;
+  snap.filterPresets = Array.isArray(safeUser.resultFilterPresets)
+    ? (safeUser.resultFilterPresets as Snapshot["filterPresets"])
+    : [];
+  snap.isPremium = safeUser.isPremium === true;
+  if (isRecord(safeUser.allTimeLbs)) {
+    snap.allTimeLbs = safeUser.allTimeLbs as Snapshot["allTimeLbs"];
+  }
+
+  if (
+    isRecord(safeUser.testActivity) &&
+    Array.isArray(safeUser.testActivity["testsByDays"])
+  ) {
+    snap.testActivity = new ModifiableTestActivityCalendar(
+      safeUser.testActivity["testsByDays"] as number[],
+      new Date(
+        typeof safeUser.testActivity["lastDay"] === "number"
+          ? (safeUser.testActivity["lastDay"] as number)
+          : Date.now(),
+      ),
+      firstDayOfTheWeek,
+    );
+  }
+
+  const hourOffset =
+    isRecord(safeUser.streak) &&
+    typeof safeUser.streak["hourOffset"] === "number"
+      ? (safeUser.streak["hourOffset"] as number)
+      : undefined;
+  snap.streakHourOffset =
+    hourOffset === undefined || hourOffset === null ? undefined : hourOffset;
+
+  if (isRecord(safeUser.lbMemory)) {
+    snap.lbMemory = safeUser.lbMemory as Snapshot["lbMemory"];
+  }
+
+  snap.customThemes = Array.isArray(safeUser.customThemes)
+    ? (safeUser.customThemes as Snapshot["customThemes"])
+    : [];
+
+  // const userDataTags: MonkeyTypes.UserTagWithDisplay[] = userData.tags ?? [];
+
+  // userDataTags.forEach((tag) => {
+  //   tag.display = tag.name.replaceAll("_", " ");
+  //   tag.personalBests ??= {
+  //     time: {},
+  //     words: {},
+  //     quote: {},
+  //     zen: {},
+  //     custom: {},
+  //   };
+
+  //   for (const mode of ["time", "words", "quote", "zen", "custom"]) {
+  //     tag.personalBests[mode as keyof PersonalBests] ??= {};
+  //   }
+  // });
+
+  // snap.tags = userDataTags;
+
+  const rawTags = Array.isArray(safeUser.tags)
+    ? (safeUser.tags as unknown[])
+    : [];
+  snap.tags = rawTags
+    .map((tag) => {
+      if (!isRecord(tag)) return null;
+      const name = typeof tag["name"] === "string" ? tag["name"] : "";
+      if (name === "") return null;
+      return {
+        ...tag,
+        name,
+        display: name.replaceAll("_", " "),
+      } as SnapshotUserTag;
+    })
+    .filter((tag): tag is SnapshotUserTag => tag !== null);
+
+  snap.tags = snap.tags?.sort((a, b) => {
+    if (a.name > b.name) {
+      return 1;
+    } else if (a.name < b.name) {
+      return -1;
+    } else {
+      return 0;
+    }
+  });
+}
+
 export async function initSnapshot(): Promise<Snapshot | false> {
   //send api request with token that returns tags, presets, and data needed for snap
   const snap = getDefaultSnapshot();
@@ -178,107 +336,7 @@ export async function initSnapshot(): Promise<Snapshot | false> {
       console.warn("Snapshot init: connections request failed, using defaults");
     }
 
-    const authenticatedUser = getAuthenticatedUser();
-    snap.name =
-      typeof safeUser.name === "string"
-        ? safeUser.name
-        : (authenticatedUser?.uid ?? "");
-    snap.email =
-      typeof safeUser.email === "string"
-        ? safeUser.email
-        : (authenticatedUser?.email ?? "");
-    snap.uid =
-      typeof safeUser.uid === "string"
-        ? safeUser.uid
-        : (authenticatedUser?.uid ?? "");
-    snap.mongoId = typeof safeUser.mongoId === "string" ? safeUser.mongoId : "";
-    if (isRecord(safeUser.personalBests)) {
-      snap.personalBests = safeUser.personalBests as PersonalBests;
-    }
-
-    for (const mode of ["time", "words", "quote", "zen", "custom"]) {
-      snap.personalBests[mode as keyof PersonalBests] ??= {};
-    }
-
-    snap.banned = safeUser.banned as Snapshot["banned"];
-    snap.lbOptOut = safeUser.lbOptOut as Snapshot["lbOptOut"];
-    snap.verified = safeUser.verified as Snapshot["verified"];
-    snap.discordId = safeUser.discordId as Snapshot["discordId"];
-    snap.discordAvatar = safeUser.discordAvatar as Snapshot["discordAvatar"];
-    snap.needsToChangeName = safeUser.needsToChangeName as
-      | Snapshot["needsToChangeName"]
-      | undefined;
-    snap.typingStats = {
-      timeTyping:
-        typeof safeUser.timeTyping === "number" ? safeUser.timeTyping : 0,
-      startedTests:
-        typeof safeUser.startedTests === "number" ? safeUser.startedTests : 0,
-      completedTests:
-        typeof safeUser.completedTests === "number"
-          ? safeUser.completedTests
-          : 0,
-    };
-    snap.quoteMod = safeUser.quoteMod as Snapshot["quoteMod"];
-    snap.favoriteQuotes = isRecord(safeUser.favoriteQuotes)
-      ? (safeUser.favoriteQuotes as Snapshot["favoriteQuotes"])
-      : {};
-    snap.quoteRatings = safeUser.quoteRatings as Snapshot["quoteRatings"];
-    snap.details = isRecord(safeUser.profileDetails)
-      ? (safeUser.profileDetails as Snapshot["details"])
-      : undefined;
-    snap.addedAt = typeof safeUser.addedAt === "number" ? safeUser.addedAt : 0;
-    snap.inventory = isRecord(safeUser.inventory)
-      ? (safeUser.inventory as Snapshot["inventory"])
-      : undefined;
-    snap.xp = typeof safeUser.xp === "number" ? safeUser.xp : 0;
-    snap.inboxUnreadSize =
-      typeof safeUser.inboxUnreadSize === "number"
-        ? safeUser.inboxUnreadSize
-        : 0;
-    snap.streak = isRecord(safeUser.streak)
-      ? typeof safeUser.streak["length"] === "number"
-        ? (safeUser.streak["length"] as number)
-        : 0
-      : 0;
-    snap.maxStreak = isRecord(safeUser.streak)
-      ? typeof safeUser.streak["maxLength"] === "number"
-        ? (safeUser.streak["maxLength"] as number)
-        : 0
-      : 0;
-    snap.filterPresets = Array.isArray(safeUser.resultFilterPresets)
-      ? (safeUser.resultFilterPresets as Snapshot["filterPresets"])
-      : [];
-    snap.isPremium = safeUser.isPremium === true;
-    if (isRecord(safeUser.allTimeLbs)) {
-      snap.allTimeLbs = safeUser.allTimeLbs as Snapshot["allTimeLbs"];
-    }
-
-    if (
-      isRecord(safeUser.testActivity) &&
-      Array.isArray(safeUser.testActivity["testsByDays"])
-    ) {
-      snap.testActivity = new ModifiableTestActivityCalendar(
-        safeUser.testActivity["testsByDays"] as number[],
-        new Date(
-          typeof safeUser.testActivity["lastDay"] === "number"
-            ? (safeUser.testActivity["lastDay"] as number)
-            : Date.now(),
-        ),
-        firstDayOfTheWeek,
-      );
-    }
-
-    const hourOffset =
-      isRecord(safeUser.streak) &&
-      typeof safeUser.streak["hourOffset"] === "number"
-        ? (safeUser.streak["hourOffset"] as number)
-        : undefined;
-    snap.streakHourOffset =
-      hourOffset === undefined || hourOffset === null ? undefined : hourOffset;
-
-    if (isRecord(safeUser.lbMemory)) {
-      snap.lbMemory = safeUser.lbMemory as Snapshot["lbMemory"];
-    }
+    applyUserData(snap, safeUser, getAuthenticatedUser());
 
     if (
       configResponse.status !== 200 ||
@@ -292,55 +350,6 @@ export async function initSnapshot(): Promise<Snapshot | false> {
     } else {
       snap.config = migrateConfig(configData);
     }
-
-    snap.customThemes = Array.isArray(safeUser.customThemes)
-      ? (safeUser.customThemes as Snapshot["customThemes"])
-      : [];
-
-    // const userDataTags: MonkeyTypes.UserTagWithDisplay[] = userData.tags ?? [];
-
-    // userDataTags.forEach((tag) => {
-    //   tag.display = tag.name.replaceAll("_", " ");
-    //   tag.personalBests ??= {
-    //     time: {},
-    //     words: {},
-    //     quote: {},
-    //     zen: {},
-    //     custom: {},
-    //   };
-
-    //   for (const mode of ["time", "words", "quote", "zen", "custom"]) {
-    //     tag.personalBests[mode as keyof PersonalBests] ??= {};
-    //   }
-    // });
-
-    // snap.tags = userDataTags;
-
-    const rawTags = Array.isArray(safeUser.tags)
-      ? (safeUser.tags as unknown[])
-      : [];
-    snap.tags = rawTags
-      .map((tag) => {
-        if (!isRecord(tag)) return null;
-        const name = typeof tag["name"] === "string" ? tag["name"] : "";
-        if (name === "") return null;
-        return {
-          ...tag,
-          name,
-          display: name.replaceAll("_", " "),
-        } as SnapshotUserTag;
-      })
-      .filter((tag): tag is SnapshotUserTag => tag !== null);
-
-    snap.tags = snap.tags?.sort((a, b) => {
-      if (a.name > b.name) {
-        return 1;
-      } else if (a.name < b.name) {
-        return -1;
-      } else {
-        return 0;
-      }
-    });
 
     if (presetsResponse.status === 200 && Array.isArray(presetsData)) {
       const presetsWithDisplay = (presetsData as unknown[])
@@ -383,6 +392,35 @@ export async function initSnapshot(): Promise<Snapshot | false> {
   }
 }
 
+/** Fills defaults for legacy fields and sorts newest first. */
+export function normalizeResults(
+  data: ResultMinified[],
+): SnapshotResult<Mode>[] {
+  const results: SnapshotResult<Mode>[] = data.map((result) => {
+    if (result.bailedOut === undefined) result.bailedOut = false;
+    if (result.blindMode === undefined) result.blindMode = false;
+    if (result.lazyMode === undefined) result.lazyMode = false;
+    if (result.difficulty === undefined) result.difficulty = "normal";
+    if (result.funbox === undefined) result.funbox = [];
+    if (result.language === undefined || result.language === null) {
+      result.language = "english";
+    }
+    if (result.numbers === undefined) result.numbers = false;
+    if (result.punctuation === undefined) result.punctuation = false;
+    if (result.numbers === undefined) result.numbers = false;
+    if (result.quoteLength === undefined) result.quoteLength = -1;
+    if (result.restartCount === undefined) result.restartCount = 0;
+    if (result.incompleteTestSeconds === undefined) {
+      result.incompleteTestSeconds = 0;
+    }
+    if (result.afkDuration === undefined) result.afkDuration = 0;
+    if (result.tags === undefined) result.tags = [];
+    return result as SnapshotResult<Mode>;
+  });
+  results.sort((a, b) => b.timestamp - a.timestamp);
+  return results;
+}
+
 export async function getUserResults(offset?: number): Promise<boolean> {
   if (!isAuthenticated()) return false;
 
@@ -408,28 +446,7 @@ export async function getUserResults(offset?: number): Promise<boolean> {
   //another check in case user logs out while waiting for response
   if (!isAuthenticated()) return false;
 
-  const results: SnapshotResult<Mode>[] = response.body.data.map((result) => {
-    if (result.bailedOut === undefined) result.bailedOut = false;
-    if (result.blindMode === undefined) result.blindMode = false;
-    if (result.lazyMode === undefined) result.lazyMode = false;
-    if (result.difficulty === undefined) result.difficulty = "normal";
-    if (result.funbox === undefined) result.funbox = [];
-    if (result.language === undefined || result.language === null) {
-      result.language = "english";
-    }
-    if (result.numbers === undefined) result.numbers = false;
-    if (result.punctuation === undefined) result.punctuation = false;
-    if (result.numbers === undefined) result.numbers = false;
-    if (result.quoteLength === undefined) result.quoteLength = -1;
-    if (result.restartCount === undefined) result.restartCount = 0;
-    if (result.incompleteTestSeconds === undefined) {
-      result.incompleteTestSeconds = 0;
-    }
-    if (result.afkDuration === undefined) result.afkDuration = 0;
-    if (result.tags === undefined) result.tags = [];
-    return result as SnapshotResult<Mode>;
-  });
-  results?.sort((a, b) => b.timestamp - a.timestamp);
+  const results = normalizeResults(response.body.data);
 
   if (dbSnapshot.results !== undefined && dbSnapshot.results.length > 0) {
     //merge

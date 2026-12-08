@@ -50,6 +50,12 @@ export const GetResultByIdPathSchema = z.object({
 });
 export type GetResultByIdPath = z.infer<typeof GetResultByIdPathSchema>;
 
+export const AdminResultsUidPathSchema = z.object({
+  uid: z.string().min(1).max(128),
+});
+export type AdminResultsUidPath = z.infer<typeof AdminResultsUidPathSchema>;
+export type AdminResultByIdPath = AdminResultsUidPath & GetResultByIdPath;
+
 export const GetResultByIdResponseSchema = responseWithData(ResultSchema);
 
 export type GetResultByIdResponse = z.infer<typeof GetResultByIdResponseSchema>;
@@ -103,6 +109,35 @@ export const resultsContract = c.router(
           normal: "resultsGet",
           apeKey: "resultsGetApe",
         },
+      }),
+    },
+    getForUserAsAdmin: {
+      summary: "get another user's results (admin)",
+      description: "Gets up to 1000 results of the given user. Admin only.",
+      method: "GET",
+      path: "/admin/:uid",
+      pathParams: AdminResultsUidPathSchema,
+      query: GetResultsQuerySchema.strict(),
+      responses: {
+        200: GetResultsResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "resultsGet",
+        requirePermission: "admin",
+      }),
+    },
+    getByIdForUserAsAdmin: {
+      summary: "get another user's result by id (admin)",
+      description: "Get a result of the given user by id. Admin only.",
+      method: "GET",
+      path: "/admin/:uid/id/:resultId",
+      pathParams: AdminResultsUidPathSchema.merge(GetResultByIdPathSchema),
+      responses: {
+        200: GetResultByIdResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "resultByIdGet",
+        requirePermission: "admin",
       }),
     },
     getById: {

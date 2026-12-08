@@ -639,3 +639,29 @@
     }
   }
 }
+
+.pageAccount .adminViewBanner {
+  background: var(--bg-color);
+  border-radius: var(--roundness);
+  box-shadow: 0 0 0 0.2rem var(--main-color);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  .icon {
+    font-size: 2rem;
+    margin: 0 1rem;
+    color: var(--main-color);
+  }
+  .button {
+    padding: 1rem;
+  }
+}
+
+.pageAccount .resultTagsReadOnly {
+  color: var(--sub-color);
+  &.active {
+    color: var(--main-color);
+  }
+}

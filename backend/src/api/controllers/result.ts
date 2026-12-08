@@ -38,6 +38,8 @@ import {
   AddResultResponse,
   GetLastResultResponse,
   GetResultByIdPath,
+  AdminResultsUidPath,
+  AdminResultByIdPath,
   GetResultByIdResponse,
   GetResultsQuery,
   GetResultsResponse,
@@ -86,24 +88,45 @@ export async function getResults(
   req: MonkeyRequest<GetResultsQuery>,
 ): Promise<GetResultsResponse> {
   const { uid } = req.ctx.decodedToken;
-  const premiumFeaturesEnabled = req.ctx.configuration.users.premium.enabled;
-  const { onOrAfterTimestamp = NaN, offset = 0 } = req.query;
+  return new MonkeyResponse(
+    "Results retrieved",
+    await fetchResults(uid, req.query, req.ctx.configuration, true),
+  );
+}
+
+/** Admin only: the same results GET /results returns, for any user. */
+export async function getResultsForUserAsAdmin(
+  req: MonkeyRequest<GetResultsQuery, undefined, AdminResultsUidPath>,
+): Promise<GetResultsResponse> {
+  return new MonkeyResponse(
+    "Results retrieved",
+    await fetchResults(req.params.uid, req.query, req.ctx.configuration, false),
+  );
+}
+
+async function fetchResults(
+  uid: string,
+  query: GetResultsQuery,
+  configuration: Configuration,
+  log: boolean,
+): Promise<GetResultsResponse["data"]> {
+  const premiumFeaturesEnabled = configuration.users.premium.enabled;
+  const { onOrAfterTimestamp = NaN, offset = 0 } = query;
   const userHasPremium = await UserDAL.checkIfUserIsPremium(uid);
 
   const maxLimit =
     premiumFeaturesEnabled && userHasPremium
-      ? req.ctx.configuration.results.limits.premiumUser
-      : req.ctx.configuration.results.limits.regularUser;
+      ? configuration.results.limits.premiumUser
+      : configuration.results.limits.regularUser;
 
   let limit =
-    req.query.limit ??
-    Math.min(req.ctx.configuration.results.maxBatchSize, maxLimit);
+    query.limit ?? Math.min(configuration.results.maxBatchSize, maxLimit);
 
   //check if premium features are disabled and current call exceeds the limit for regular users
   if (
     userHasPremium &&
     !premiumFeaturesEnabled &&
-    limit + offset > req.ctx.configuration.results.limits.regularUser
+    limit + offset > configuration.results.limits.regularUser
   ) {
     throw new MonkeyError(503, "Premium feature disabled.");
   }
@@ -122,18 +145,20 @@ export async function getResults(
     limit,
     offset,
   });
-  void addLog(
-    "user_results_requested",
-    {
-      limit,
-      offset,
-      onOrAfterTimestamp,
-      isPremium: userHasPremium,
-    },
-    uid,
-  );
+  if (log) {
+    void addLog(
+      "user_results_requested",
+      {
+        limit,
+        offset,
+        onOrAfterTimestamp,
+        isPremium: userHasPremium,
+      },
+      uid,
+    );
+  }
 
-  return new MonkeyResponse("Results retrieved", replaceObjectIds(results));
+  return replaceObjectIds(results);
 }
 
 export async function getResultById(
@@ -141,6 +166,16 @@ export async function getResultById(
 ): Promise<GetResultByIdResponse> {
   const { uid } = req.ctx.decodedToken;
   const { resultId } = req.params;
+
+  const result = await ResultDAL.getResult(uid, resultId);
+  return new MonkeyResponse("Result retrieved", replaceObjectId(result));
+}
+
+/** Admin only: a single result of any user, including chart data. */
+export async function getResultByIdForUserAsAdmin(
+  req: MonkeyRequest<undefined, undefined, AdminResultByIdPath>,
+): Promise<GetResultByIdResponse> {
+  const { uid, resultId } = req.params;
 
   const result = await ResultDAL.getResult(uid, resultId);
   return new MonkeyResponse("Result retrieved", replaceObjectId(result));

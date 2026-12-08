@@ -1,42 +1,26 @@
 import Ape from "../ape";
 import * as Loader from "../elements/loader";
 import * as Notifications from "../elements/notifications";
-import * as CaptchaController from "../controllers/captcha-controller";
-import SlimSelect from "slim-select";
 import AnimatedModal from "../utils/animated-modal";
-import { isAuthenticated } from "../firebase";
 import { CharacterCounter } from "../elements/character-counter";
-import { ReportUserReason } from "@monkeytype/schemas/users";
 
-type State = {
-  userUid?: string;
-  lbOptOut?: boolean;
-};
-
-const state: State = {
-  userUid: undefined,
-  lbOptOut: undefined,
-};
+const MIN_LENGTH = 10;
+const MAX_LENGTH = 2000;
 
 type ShowOptions = {
   uid: string;
   name: string;
-  lbOptOut: boolean;
 };
 
-let select: SlimSelect | undefined = undefined;
+const state: { uid?: string; name?: string; submitting: boolean } = {
+  uid: undefined,
+  name: undefined,
+  submitting: false,
+};
 
-export async function show(options: ShowOptions): Promise<void> {
-  if (!isAuthenticated()) {
-    Notifications.add("You must be logged in to submit a report", 0);
-    return;
-  }
-
-  if (!CaptchaController.isCaptchaAvailable()) {
-    Notifications.add(
-      "Could not show user report popup: Captcha is not available. This could happen due to a blocked or failed network request. Please refresh the page or contact support if this issue persists.",
-      -1,
-    );
+export function show(options: ShowOptions): void {
+  if (!options.uid || !options.name) {
+    Notifications.add("Could not determine which user to report", -1);
     return;
   }
 
@@ -44,107 +28,85 @@ export async function show(options: ShowOptions): Promise<void> {
     mode: "dialog",
     focusFirstInput: true,
     beforeAnimation: async (modalEl) => {
-      CaptchaController.render(
-        modalEl.querySelector(".g-recaptcha") as HTMLElement,
-        "userReportModal",
-      );
+      state.uid = options.uid;
+      state.name = options.name;
 
-      const { name } = options;
-      state.userUid = options.uid;
-      state.lbOptOut = options.lbOptOut;
-
-      (modalEl.querySelector(".user") as HTMLElement).textContent = name;
-      (modalEl.querySelector(".reason") as HTMLSelectElement).value =
-        "Inappropriate name";
+      (modalEl.querySelector(".user") as HTMLElement).textContent =
+        options.name;
       (modalEl.querySelector(".comment") as HTMLTextAreaElement).value = "";
-
-      select = new SlimSelect({
-        select: modalEl.querySelector(".reason") as HTMLElement,
-        settings: {
-          showSearch: false,
-          contentLocation: modalEl,
-        },
-      });
     },
   });
 
-  new CharacterCounter($("#userReportModal .comment"), 250);
+  new CharacterCounter($("#userReportModal .comment"), MAX_LENGTH);
 }
 
-async function hide(): Promise<void> {
-  void modal.hide();
-}
+async function submitReport(modalEl: HTMLElement): Promise<void> {
+  if (state.submitting) return;
 
-async function submitReport(): Promise<void> {
-  const captchaResponse = CaptchaController.getResponse("userReportModal");
-  if (!captchaResponse) {
-    Notifications.add("Please complete the captcha");
-    return;
-  }
+  const message = (
+    modalEl.querySelector(".comment") as HTMLTextAreaElement
+  ).value.trim();
 
-  const reason = $("#userReportModal .reason").val() as ReportUserReason;
-  const comment = $("#userReportModal .comment").val() as string;
-  const captcha = captchaResponse;
-
-  if (!reason) {
-    Notifications.add("Please select a valid report reason");
-    return;
-  }
-
-  if (!comment) {
-    Notifications.add("Please provide a comment");
-    return;
-  }
-
-  if (reason === "Suspected cheating" && state.lbOptOut) {
+  if (message.length < MIN_LENGTH) {
     Notifications.add(
-      "You cannot report this user for suspected cheating as they have opted out of the leaderboards.",
+      `Please tell us why you are reporting this user (at least ${MIN_LENGTH} characters)`,
       0,
-      {
-        duration: 10,
-      },
     );
     return;
   }
 
-  const characterDifference = comment.length - 250;
-  if (characterDifference > 0) {
+  if (message.length > MAX_LENGTH) {
     Notifications.add(
-      `Report comment is ${characterDifference} character(s) too long`,
+      `Your message is ${message.length - MAX_LENGTH} character(s) too long`,
+      0,
     );
     return;
   }
 
+  state.submitting = true;
   Loader.show();
-  const response = await Ape.users.report({
-    body: {
-      uid: state.userUid as string,
-      reason,
-      comment,
-      captcha,
-    },
-  });
-  Loader.hide();
+  try {
+    const response = await Ape.contact.reportUser({
+      body: {
+        uid: state.uid as string,
+        name: state.name as string,
+        message,
+      },
+    });
 
-  if (response.status !== 200) {
-    Notifications.add("Failed to report user: " + response.body.message, -1);
-    return;
+    if (response.status === 200 && response.body.data?.success) {
+      Notifications.add("Report submitted. Thank you!", 1);
+      void modal.hide();
+    } else {
+      Notifications.add(
+        "Failed to submit report: " +
+          ((response.body as { message?: string }).message ??
+            `status ${response.status}`),
+        -1,
+      );
+    }
+  } catch (error) {
+    Notifications.add(
+      "Failed to submit report: " +
+        (error instanceof Error ? error.message : String(error)),
+      -1,
+    );
+  } finally {
+    Loader.hide();
+    state.submitting = false;
   }
-
-  Notifications.add("Report submitted. Thank you!", 1);
-  void hide();
 }
 
 const modal = new AnimatedModal({
   dialogId: "userReportModal",
   setup: async (modalEl): Promise<void> => {
-    modalEl.querySelector("button")?.addEventListener("click", () => {
-      void submitReport();
+    // the `.modal` root of this dialog is the <form> itself
+    modalEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void submitReport(modalEl);
     });
-  },
-  cleanup: async (): Promise<void> => {
-    select?.destroy();
-    select = undefined;
-    CaptchaController.reset("userReportModal");
+    modalEl.querySelector(".cancelBtn")?.addEventListener("click", () => {
+      void modal.hide();
+    });
   },
 });

@@ -1860,3 +1860,16 @@
     }
   }
 }
+
+.pageDashboard .usersTableToolbar .usersSearchGroup {
+  flex: 2 1 20rem;
+
+  .usersSearch {
+    width: 100%;
+  }
+}
+
+.pageDashboard .userActionsMenu button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

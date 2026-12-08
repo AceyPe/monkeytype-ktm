@@ -26,6 +26,9 @@ export default s.router(usersContract, {
   getAdminStatus: {
     handler: async (r) => callController(UserController.getAdminStatus)(r),
   },
+  getAsAdmin: {
+    handler: async (r) => callController(UserController.getUserAsAdmin)(r),
+  },
   listUsers: {
     handler: async (r) => callController(UserController.listUsers)(r),
   },
