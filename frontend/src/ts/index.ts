@@ -6,6 +6,7 @@ import "./event-handlers/about";
 import "./event-handlers/settings";
 import "./event-handlers/account";
 import "./event-handlers/leaderboards";
+import "./elements/leaderboards-nav";
 import "./event-handlers/login";
 
 import { init } from "./firebase";

@@ -1,6 +1,7 @@
 import * as PageController from "./page-controller";
 import * as DashboardAccess from "../states/dashboard-access";
 import * as AccountView from "../states/account-view";
+import * as AdminStatus from "../states/admin-status";
 import {
   LEADERBOARDS_HIDDEN,
   LEADERBOARDS_HIDDEN_MESSAGE,
@@ -165,7 +166,8 @@ const routes: Route[] = [
   {
     path: "/leaderboards",
     load: async (_params, options) => {
-      if (LEADERBOARDS_HIDDEN) {
+      // admins can still open the leaderboards while they are hidden
+      if (LEADERBOARDS_HIDDEN && !(await AdminStatus.isAdmin())) {
         Notifications.add(LEADERBOARDS_HIDDEN_MESSAGE, 0);
         await navigate("/", { ...options, force: true });
         return;

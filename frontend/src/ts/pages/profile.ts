@@ -1,5 +1,6 @@
 import Ape from "../ape";
 import Page from "./page";
+import * as AdminStatus from "../states/admin-status";
 import * as NavigationEvent from "../observables/navigation-event";
 import * as Profile from "../elements/profile";
 import * as PbTables from "../elements/account/pb-tables";
@@ -267,26 +268,13 @@ async function update(options: UpdateOptions): Promise<void> {
   }
 }
 
-let adminStatusCache: { uid: string; isAdmin: boolean } | undefined;
-
-async function isCurrentUserAdmin(): Promise<boolean> {
-  const authedUid = getAuthenticatedUser()?.uid;
-  if (authedUid === undefined || !isAuthenticated()) return false;
-  if (adminStatusCache?.uid === authedUid) return adminStatusCache.isAdmin;
-
-  const response = await Ape.users.getAdminStatus();
-  const isAdmin = response.status === 200 && response.body.data.isAdmin;
-  adminStatusCache = { uid: authedUid, isAdmin };
-  return isAdmin;
-}
-
 /** Admins get a button linking to the full account stats of the viewed user. */
 async function updateAdminStatsButton(uid: string | undefined): Promise<void> {
   const button = $(".page.pageProfile .profile .adminViewStatsButton");
   button.addClass("hidden");
   if (uid === undefined || uid === "") return;
   if (uid === getAuthenticatedUser()?.uid) return;
-  if (!(await isCurrentUserAdmin())) return;
+  if (!(await AdminStatus.isAdmin())) return;
   // the admin may have moved to another profile while waiting
   if ($(".page.pageProfile .profile").attr("uid") !== uid) return;
 
