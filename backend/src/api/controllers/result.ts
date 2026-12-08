@@ -14,8 +14,10 @@ import MonkeyError from "../../utils/error";
 import { isTestTooShort } from "../../utils/validation";
 import {
   implemented as anticheatImplemented,
-  validateResult,
   validateKeys,
+  checkResult as checkWithAnticheat,
+  applyDecision as applyAnticheatDecision,
+  isFlagged as isAnticheatFlagged,
 } from "../../anticheat/index";
 import MonkeyStatusCodes from "../../constants/monkey-status-codes";
 import {
@@ -28,7 +30,6 @@ import AutoRoleList from "../../constants/auto-roles";
 import * as UserDAL from "../../dal/user";
 import { buildMonkeyMail } from "../../utils/monkey-mail";
 import * as WeeklyXpLeaderboard from "../../services/weekly-xp-leaderboard";
-import { UAParser } from "ua-parser-js";
 import { canFunboxGetPb } from "../../utils/pb";
 import { buildDbResult } from "../../utils/result";
 import { Configuration } from "@monkeytype/schemas/configuration";
@@ -79,9 +80,11 @@ function getLeaderboardDisplayName(
 }
 
 if (anticheatImplemented()) {
-  Logger.success("Anticheat module loaded");
+  Logger.success("Anticheat service configured");
 } else {
-  Logger.warning("No anticheat module found. Results will not be validated.");
+  Logger.warning(
+    "ANTICHEAT_URL / ANTICHEAT_SECRET not set. Results will not be checked.",
+  );
 }
 
 export async function getResults(
@@ -338,23 +341,10 @@ export async function addResult(
     await addImportantLog("highwpm_user_result", completedEvent, uid);
   }
 
-  if (anticheatImplemented()) {
-    if (
-      !validateResult(
-        completedEvent,
-        ((req.raw.headers["x-client-version"] as string) ||
-          req.raw.headers["client-version"]) as string,
-        JSON.stringify(new UAParser(req.raw.headers["user-agent"]).getResult()),
-        user.lbOptOut === true,
-      )
-    ) {
-      const status = MonkeyStatusCodes.RESULT_DATA_INVALID;
-      throw new MonkeyError(status.code, "Result data doesn't make sense");
-    } else if (isDevEnvironment()) {
-      Logger.success("Result data validated");
-    }
-  } else {
-    Logger.warning("No anticheat module found. Results will not be validated.");
+  const anticheatDecision = await checkWithAnticheat(completedEvent, user);
+  if (anticheatDecision?.valid === false) {
+    const status = MonkeyStatusCodes.RESULT_DATA_INVALID;
+    throw new MonkeyError(status.code, "Result data doesn't make sense");
   }
 
   //dont use - result timestamp is unreliable, can be changed by system time and stuff
@@ -475,6 +465,16 @@ export async function addResult(
     }
   }
 
+  // may flag the user, which keeps them off the leaderboards below (the
+  // result itself is still saved)
+  await applyAnticheatDecision({
+    decision: anticheatDecision,
+    event: completedEvent,
+    user,
+    source: "practice",
+    dailyLeaderboardsConfig: req.ctx.configuration.dailyLeaderboards,
+  });
+
   if (keyDurationStats) {
     keyDurationStats.average = roundTo2(keyDurationStats.average);
     keyDurationStats.sd = roundTo2(keyDurationStats.sd);
@@ -550,6 +550,7 @@ export async function addResult(
   const userEligibleForLeaderboard =
     user.banned !== true &&
     user.lbOptOut !== true &&
+    !isAnticheatFlagged(user) &&
     (isDevEnvironment() || (user.timeTyping ?? 0) > minTimeTyping);
 
   const validResultCriteria =

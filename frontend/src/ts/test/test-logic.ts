@@ -995,6 +995,7 @@ function buildCompletedEvent(
     tags: activeTagsIds,
     keySpacing: TestInput.keypressTimings.spacing.array,
     keyDuration: TestInput.keypressTimings.duration.array,
+    keyCodes: TestInput.keypressTimings.duration.codes,
     keyOverlap: Numbers.roundTo2(TestInput.keyOverlap.total),
     lastKeyToEnd: lkte,
     startToFirstKey: stfk,
@@ -1322,6 +1323,7 @@ export async function finish(difficultyFailed = false): Promise<void> {
     completedEvent.chartData = "toolong";
     completedEvent.keySpacing = "toolong";
     completedEvent.keyDuration = "toolong";
+    completedEvent.keyCodes = "toolong";
   }
 
   if (

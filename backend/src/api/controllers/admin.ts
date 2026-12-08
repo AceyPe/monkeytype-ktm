@@ -6,6 +6,10 @@ import GeorgeQueue from "../../queues/george-queue";
 import {
   AcceptReportsRequest,
   ClearStreakHourOffsetRequest,
+  GetAnticheatEvidenceQuery,
+  GetAnticheatEvidenceResponse,
+  GetAnticheatFlagsResponse,
+  SetAnticheatFlagRequest,
   RejectReportsRequest,
   SendForgotPasswordEmailRequest,
   ToggleBanRequest,
@@ -15,6 +19,7 @@ import MonkeyError, { getErrorMessage } from "../../utils/error";
 import { Configuration } from "@monkeytype/schemas/configuration";
 import { addImportantLog } from "../../dal/logs";
 import { MonkeyRequest } from "../types";
+import * as Anticheat from "../../anticheat/index";
 
 export async function test(_req: MonkeyRequest): Promise<MonkeyResponse> {
   return new MonkeyResponse("OK", null);
@@ -40,6 +45,40 @@ export async function toggleBan(
   return new MonkeyResponse(`Ban toggled`, {
     banned: !user.banned,
   });
+}
+
+export async function getAnticheatFlags(
+  _req: MonkeyRequest,
+): Promise<GetAnticheatFlagsResponse> {
+  return new MonkeyResponse(
+    "Flagged users retrieved",
+    await Anticheat.getFlaggedUsers(),
+  );
+}
+
+export async function getAnticheatEvidence(
+  req: MonkeyRequest<GetAnticheatEvidenceQuery>,
+): Promise<GetAnticheatEvidenceResponse> {
+  const evidence = await Anticheat.getEvidence(req.query.uid, req.query.limit);
+  return new MonkeyResponse(
+    "Anticheat evidence retrieved",
+    evidence.map(({ _id, uid: _uid, ...rest }) => rest),
+  );
+}
+
+export async function setAnticheatFlag(
+  req: MonkeyRequest<undefined, SetAnticheatFlagRequest>,
+): Promise<MonkeyResponse> {
+  const { uid, flagged, exempt } = req.body;
+  // throws 404 for unknown users
+  await UserDAL.getPartialUser(uid, "set anticheat flag", ["uid"]);
+  await Anticheat.setUserFlag(uid, flagged, exempt);
+  void addImportantLog(
+    "admin_anticheat_flag_set",
+    { flagged, exempt, by: req.ctx.decodedToken.uid },
+    uid,
+  );
+  return new MonkeyResponse(flagged ? "User flagged" : "User cleared", null);
 }
 
 export async function clearStreakHourOffset(

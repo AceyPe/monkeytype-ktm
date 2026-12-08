@@ -1,4 +1,5 @@
 import { canFunboxGetPb, checkAndUpdatePb, LbPersonalBests } from "../utils/pb";
+import type { DBUserAnticheat } from "../anticheat/types";
 import * as db from "../init/db";
 import MonkeyError from "../utils/error";
 import {
@@ -71,6 +72,7 @@ export type DBUser = Omit<
   testActivity?: CountByYearAndDay;
   suspicious?: boolean;
   note?: string;
+  anticheat?: DBUserAnticheat;
 };
 
 const SECONDS_PER_HOUR = 3600;

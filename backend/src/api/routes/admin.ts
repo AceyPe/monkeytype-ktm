@@ -23,6 +23,16 @@ export default s.router(adminContract, {
   rejectReports: {
     handler: async (r) => callController(AdminController.rejectReports)(r),
   },
+  getAnticheatFlags: {
+    handler: async (r) => callController(AdminController.getAnticheatFlags)(r),
+  },
+  getAnticheatEvidence: {
+    handler: async (r) =>
+      callController(AdminController.getAnticheatEvidence)(r),
+  },
+  setAnticheatFlag: {
+    handler: async (r) => callController(AdminController.setAnticheatFlag)(r),
+  },
   sendForgotPasswordEmail: {
     handler: async (r) =>
       callController(AdminController.sendForgotPasswordEmail)(r),

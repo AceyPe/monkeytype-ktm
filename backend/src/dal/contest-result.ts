@@ -138,18 +138,17 @@ export async function getContestLeaderboard(
 ): Promise<{ entries: LeaderboardEntry[]; count: number }> {
   await ensureIndexes();
 
-  const results = await getContestResultsCollection()
+  const allResults = await getContestResultsCollection()
     .find({ contestId })
     .toArray();
-  results.sort(compareContestLeaderboardResults);
 
-  if (results.length === 0) {
+  if (allResults.length === 0) {
     return { entries: [], count: 0 };
   }
 
   const users = await getUsersCollection()
     .find(
-      { uid: { $in: results.map((it) => it.uid) } },
+      { uid: { $in: allResults.map((it) => it.uid) } },
       {
         projection: {
           uid: 1,
@@ -157,12 +156,20 @@ export async function getContestLeaderboard(
           lastName: 1,
           geocode: 1,
           "inventory.badges": 1,
+          "anticheat.flagged": 1,
         },
       },
     )
     .toArray();
 
   const usersByUid = new Map(users.map((user) => [user.uid, user]));
+
+  // flagged by the anticheat: results stay stored for review, but are not
+  // ranked, so nobody below them loses a place
+  const results = allResults.filter(
+    (result) => usersByUid.get(result.uid)?.anticheat?.flagged !== true,
+  );
+  results.sort(compareContestLeaderboardResults);
 
   const regionCounter = new Map<string, number>();
   const sectionCounter = new Map<string, number>();

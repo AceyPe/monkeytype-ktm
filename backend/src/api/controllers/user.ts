@@ -775,6 +775,7 @@ type RelevantUserInfo = Omit<
   | "ips"
   | "testActivity"
   | "suspicious"
+  | "anticheat"
 >;
 
 function getRelevantUserInfo(user: UserDAL.DBUser): RelevantUserInfo {
@@ -790,6 +791,7 @@ function getRelevantUserInfo(user: UserDAL.DBUser): RelevantUserInfo {
     "ips",
     "testActivity",
     "suspicious",
+    "anticheat",
   ]) as RelevantUserInfo;
 }
 

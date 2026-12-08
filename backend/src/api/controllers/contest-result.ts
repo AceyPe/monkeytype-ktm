@@ -1,5 +1,4 @@
 import objectHash from "object-hash";
-import { UAParser } from "ua-parser-js";
 import {
   AddContestResultRequest,
   AddContestResultResponse,
@@ -14,8 +13,9 @@ import { checkCompatibility } from "@monkeytype/funbox";
 import { tryCatch } from "@monkeytype/util/trycatch";
 import {
   implemented as anticheatImplemented,
+  applyDecision as applyAnticheatDecision,
+  checkResult as checkWithAnticheat,
   validateKeys,
-  validateResult,
 } from "../../anticheat/index";
 import MonkeyStatusCodes from "../../constants/monkey-status-codes";
 import { isAdmin } from "../../dal/admin-uids";
@@ -27,7 +27,6 @@ import {
 } from "../../utils/geocode-rank-scope";
 import { addLog } from "../../dal/logs";
 import * as UserDAL from "../../dal/user";
-import Logger from "../../utils/logger";
 import { omit } from "../../utils/misc";
 import MonkeyError from "../../utils/error";
 import { MonkeyResponse } from "../../utils/monkey-response";
@@ -119,23 +118,10 @@ async function validateContestResultSubmission<TParams>(
     };
   }
 
-  if (anticheatImplemented()) {
-    if (
-      !validateResult(
-        completedEvent,
-        ((req.raw.headers["x-client-version"] as string) ||
-          req.raw.headers["client-version"]) as string,
-        JSON.stringify(new UAParser(req.raw.headers["user-agent"]).getResult()),
-        user.lbOptOut === true,
-      )
-    ) {
-      const status = MonkeyStatusCodes.RESULT_DATA_INVALID;
-      throw new MonkeyError(status.code, "Result data doesn't make sense");
-    }
-  } else {
-    Logger.warning(
-      "No anticheat module found. Contest results will not be validated.",
-    );
+  const anticheatDecision = await checkWithAnticheat(completedEvent, user);
+  if (anticheatDecision?.valid === false) {
+    const status = MonkeyStatusCodes.RESULT_DATA_INVALID;
+    throw new MonkeyError(status.code, "Result data doesn't make sense");
   }
 
   const { data: lastResultTimestamp } = await tryCatch(
@@ -180,6 +166,17 @@ async function validateContestResultSubmission<TParams>(
       }
     }
   }
+
+  // flagged users' contest results are still saved, but hidden from the
+  // contest leaderboard (see getContestLeaderboard)
+  await applyAnticheatDecision({
+    decision: anticheatDecision,
+    event: completedEvent,
+    user,
+    source: "contest",
+    contestId,
+    dailyLeaderboardsConfig: req.ctx.configuration.dailyLeaderboards,
+  });
 
   if (keyDurationStats) {
     keyDurationStats.average = roundTo2(keyDurationStats.average);

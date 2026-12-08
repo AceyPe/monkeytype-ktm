@@ -133,6 +133,14 @@ export const CompletedEventSchema = ResultBaseSchema.required({
     hash: token().max(100),
     keyDuration: z.array(z.number().nonnegative()).or(z.literal("toolong")),
     keySpacing: z.array(z.number().nonnegative()).or(z.literal("toolong")),
+    // physical key (KeyboardEvent.code) of each keydown, index-aligned with
+    // keyDuration. Used by the server-side anticheat to rebuild the keystroke
+    // timeline (rollover, bigram rhythm, hand/finger effects).
+    keyCodes: z
+      .array(z.string().max(24))
+      .max(6000)
+      .or(z.literal("toolong"))
+      .optional(),
     keyOverlap: z.number().nonnegative(),
     lastKeyToEnd: z.number().nonnegative(),
     startToFirstKey: z.number().nonnegative(),
