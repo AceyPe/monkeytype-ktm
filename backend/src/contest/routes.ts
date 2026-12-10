@@ -66,6 +66,7 @@ router.post("/session", async (req, res) => {
     streamToken,
     transport: streamClient !== null ? "stream.io" : "websocket",
     chunkSize: config.chunkSize,
+    seed: session.wordSeed,
     totalWords: session.trace.words.length,
     durationSeconds: 60,
   });

@@ -1,4 +1,5 @@
 import { PageWithUrlParams } from "./page";
+import * as ReviewNotice from "../elements/review-notice";
 import * as Skeleton from "../utils/skeleton";
 import Config from "../config";
 import type { Contest } from "@monkeytype/schemas/contests";
@@ -2421,6 +2422,7 @@ export const page = new PageWithUrlParams({
   },
   afterShow: async (): Promise<void> => {
     // updateSideButtons();
+    void ReviewNotice.updateNotice($("#pageLeaderboards .reviewNotice"));
   },
 });
 

@@ -12,6 +12,8 @@ import * as ContestMode from "./contest-mode";
 import * as ContestClient from "./contest-client";
 import * as ContestMarathonHeader from "../elements/contest-marathon-header";
 import * as ContestBestScore from "../elements/contest-best-score";
+import * as FontCipher from "./font-cipher";
+import * as PracticeCipher from "../test/practice-cipher";
 
 export async function enter(
   contest: Contest | MiniContest,
@@ -36,6 +38,9 @@ export async function enter(
   updateFooterAndVerticalAds(false);
   TestStats.resetIncomplete();
   ManualRestart.set();
+  // hide the words from page readers whatever the font; the restart below
+  // renders them only after the cipher font is ready (plain words on failure)
+  await FontCipher.enable();
   TestLogic.restart({
     noAnim: true,
   });
@@ -53,6 +58,10 @@ export async function leave(): Promise<void> {
   ContestBestScore.hide();
   $("#contestModeInfo").addClass("hidden");
   ContestMode.restore();
+  // practice keeps the cipher only with the font it is built from;
+  // the restart below re-renders the words either way
+  FontCipher.disable();
+  await PracticeCipher.sync({ rerender: false });
   ManualRestart.set();
   TestLogic.restart({
     noAnim: true,

@@ -14,6 +14,7 @@ import {
   RankSortOptions,
 } from "../utils/geocode-rank-scope";
 import { getSelectedBadgeId, getUsersCollection } from "./user";
+import { contestBanKey, getBannedUids } from "../anticheat/leaderboard-bans";
 
 export type DBContestResult = DBResult & {
   contestId: string;
@@ -166,8 +167,12 @@ export async function getContestLeaderboard(
 
   // flagged by the anticheat: results stay stored for review, but are not
   // ranked, so nobody below them loses a place
+  // and users an admin banned from this contest's leaderboard
+  const banned = new Set(await getBannedUids(contestBanKey(contestId)));
   const results = allResults.filter(
-    (result) => usersByUid.get(result.uid)?.anticheat?.flagged !== true,
+    (result) =>
+      usersByUid.get(result.uid)?.anticheat?.flagged !== true &&
+      !banned.has(result.uid),
   );
   results.sort(compareContestLeaderboardResults);
 

@@ -14,6 +14,7 @@
  * Without URL and secret every result is accepted unchecked.
  */
 
+import { ObjectId } from "mongodb";
 import { CompletedEvent, KeyStats } from "@monkeytype/schemas/results";
 import { Configuration } from "@monkeytype/schemas/configuration";
 import Logger from "../utils/logger";
@@ -65,6 +66,9 @@ export async function checkResult(
           keySpacing: event.keySpacing,
           keyDuration: event.keyDuration,
           keyCodes: event.keyCodes,
+          // picks per-mode speed limits in the service (e.g. words 10)
+          mode: event.mode,
+          mode2: event.mode2,
         },
         user: {
           flagged: user.anticheat?.flagged,
@@ -87,6 +91,14 @@ export async function checkResult(
   }
 }
 
+/** What the caller must do with the attempt after applyDecision. */
+export type AppliedDecision = {
+  /** keep the attempt off the leaderboards (see Store.holdAttempt) */
+  hold: boolean;
+  /** the stored evidence, to attach the held attempt to */
+  evidenceId: ObjectId | null;
+};
+
 /**
  * Applies the service's decision. Never throws. Updates user.anticheat in
  * place so the caller's leaderboard checks see the new state.
@@ -98,14 +110,16 @@ export async function applyDecision(options: {
   source: ResultSource;
   contestId?: string;
   dailyLeaderboardsConfig: Configuration["dailyLeaderboards"];
-}): Promise<void> {
+}): Promise<AppliedDecision> {
   const { decision, event, user, source, contestId } = options;
-  if (decision === null || !decision.countAnalysis) return;
+  const none: AppliedDecision = { hold: false, evidenceId: null };
+  if (decision === null || !decision.countAnalysis) return none;
 
+  let evidenceId: ObjectId | null = null;
   try {
     await Store.recordAnalysis(user.uid, decision, event.wpm);
     if (decision.suspicious) {
-      await Store.saveEvidence(event, decision, source, contestId);
+      evidenceId = await Store.saveEvidence(event, decision, source, contestId);
     }
     if (decision.flagReason !== null) {
       await Store.flagUser(user.uid, decision.flagReason);
@@ -135,6 +149,8 @@ export async function applyDecision(options: {
       `Anticheat decision not applied for ${user.uid}: ${String(e)}`,
     );
   }
+  // only hold what was stored: an attempt nobody can review must not vanish
+  return { hold: decision.hold === true && evidenceId !== null, evidenceId };
 }
 
 /**
@@ -154,4 +170,11 @@ export function isFlagged(user: AnticheatUser): boolean {
   return user.anticheat?.flagged === true;
 }
 
-export { getEvidence, getFlaggedUsers, setUserFlag } from "./store";
+export {
+  countPendingAttempts,
+  getEvidence,
+  getFlaggedUsers,
+  getReplay,
+  holdAttempt,
+  setUserFlag,
+} from "./store";

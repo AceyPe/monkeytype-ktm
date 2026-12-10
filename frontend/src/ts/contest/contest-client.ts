@@ -1,6 +1,7 @@
 import * as ActivePage from "../states/active-page";
 import { envConfig } from "virtual:env-config";
 import { StreamChat, type Channel, type Event } from "stream-chat";
+import { unmaskWords } from "@monkeytype/util/word-mask";
 
 type ContestTransport = "stream.io" | "websocket" | "none";
 
@@ -12,6 +13,8 @@ type ContestSessionResponse = {
   streamToken?: string;
   transport: ContestTransport;
   chunkSize: number;
+  /** Seed the word chunks are masked with. */
+  seed: string;
   totalWords: number;
   durationSeconds: number;
 };
@@ -36,7 +39,8 @@ type ContestKeystrokeEvent = {
 
 type WordChunkResponse = {
   chunkIndex: number;
-  words: string[];
+  /** The chunk's words, masked (see @monkeytype/util/word-mask). */
+  data: string;
   totalWords: number;
   hasMore: boolean;
 };
@@ -86,6 +90,7 @@ async function fetchAllChunks(): Promise<string[]> {
   if (session === null) {
     throw new Error("No contest session");
   }
+  const { seed, traceId, userId } = session;
 
   const words: string[] = [];
   let chunkIndex = 0;
@@ -93,9 +98,9 @@ async function fetchAllChunks(): Promise<string[]> {
 
   while (hasMore) {
     const url = new URL(
-      `${getBackendUrl()}/api/contest/trace/${session.traceId}/chunk/${chunkIndex}`,
+      `${getBackendUrl()}/api/contest/trace/${traceId}/chunk/${chunkIndex}`,
     );
-    url.searchParams.set("userId", session.userId);
+    url.searchParams.set("userId", userId);
 
     const res = await fetch(url.toString());
     if (!res.ok) {
@@ -103,7 +108,7 @@ async function fetchAllChunks(): Promise<string[]> {
     }
 
     const chunk = (await res.json()) as WordChunkResponse;
-    words.push(...chunk.words);
+    words.push(...unmaskWords(chunk.data, seed, chunkIndex));
     hasMore = chunk.hasMore;
     chunkIndex++;
   }

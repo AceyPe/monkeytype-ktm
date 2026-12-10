@@ -1,8 +1,31 @@
 import { Collection, ObjectId } from "mongodb";
-import { CompletedEvent } from "@monkeytype/schemas/results";
+import { CompletedEvent, Replay } from "@monkeytype/schemas/results";
 import * as db from "../init/db";
 import { getUsersCollection } from "../dal/user";
-import { AnticheatDecision, DBUserAnticheat, ResultSource } from "./types";
+import type { DBResult } from "../utils/result";
+import {
+  AnticheatDecision,
+  DBUserAnticheat,
+  HeldLeaderboard,
+  ResultSource,
+  ReviewStatus,
+} from "./types";
+
+/** What a held attempt needs to go on its leaderboard once accepted. */
+export type HeldAttempt = {
+  status: ReviewStatus;
+  leaderboard: HeldLeaderboard;
+  /** the result as it would have been saved */
+  result: DBResult;
+  /** practice: the stored result, and the day its daily leaderboard belongs to */
+  resultId?: string;
+  dayTimestamp?: number;
+  /** practice: could count as a personal best / daily entry when submitted */
+  pbEligible?: boolean;
+  dailyEligible?: boolean;
+  reviewedBy?: string;
+  reviewedAt?: number;
+};
 
 /** One non-clean result, kept with its raw key data so an admin can review it. */
 export type DBAnticheatEvidence = {
@@ -13,6 +36,7 @@ export type DBAnticheatEvidence = {
   contestId?: string;
   verdict: AnticheatDecision["verdict"];
   signals: AnticheatDecision["signals"];
+  metrics?: AnticheatDecision["metrics"];
   wpm: number;
   rawWpm: number;
   acc: number;
@@ -22,6 +46,10 @@ export type DBAnticheatEvidence = {
   keySpacing: CompletedEvent["keySpacing"];
   keyDuration: CompletedEvent["keyDuration"];
   keyCodes: CompletedEvent["keyCodes"];
+  /** set when the attempt is held off its leaderboard for review */
+  review?: HeldAttempt;
+  hasReplay?: boolean;
+  replay?: Replay;
 };
 
 const getEvidenceCollection = (): Collection<DBAnticheatEvidence> =>
@@ -32,6 +60,11 @@ async function ensureIndexes(): Promise<void> {
   if (indexesEnsured) return;
   indexesEnsured = true;
   await getEvidenceCollection().createIndex({ uid: 1, timestamp: -1 });
+  await getEvidenceCollection().createIndex({ timestamp: -1 });
+  await getEvidenceCollection().createIndex({
+    "review.status": 1,
+    timestamp: -1,
+  });
 }
 
 export async function saveEvidence(
@@ -39,16 +72,18 @@ export async function saveEvidence(
   report: AnticheatDecision,
   source: ResultSource,
   contestId: string | undefined,
-): Promise<void> {
+): Promise<ObjectId> {
   await ensureIndexes();
+  const _id = new ObjectId();
   await getEvidenceCollection().insertOne({
-    _id: new ObjectId(),
+    _id,
     uid: event.uid,
     timestamp: Date.now(),
     source,
     ...(contestId !== undefined ? { contestId } : {}),
     verdict: report.verdict,
     signals: report.signals,
+    metrics: report.metrics ?? null,
     wpm: event.wpm,
     rawWpm: event.rawWpm,
     acc: event.acc,
@@ -58,19 +93,99 @@ export async function saveEvidence(
     keySpacing: event.keySpacing,
     keyDuration: event.keyDuration,
     keyCodes: event.keyCodes,
+    hasReplay: event.replay !== undefined,
+    ...(event.replay !== undefined ? { replay: event.replay } : {}),
+  });
+  return _id;
+}
+
+/** Marks stored evidence as an attempt held off its leaderboard. */
+export async function holdAttempt(
+  evidenceId: ObjectId,
+  held: Omit<HeldAttempt, "status">,
+): Promise<void> {
+  await getEvidenceCollection().updateOne(
+    { _id: evidenceId },
+    { $set: { review: { ...held, status: "pending" } } },
+  );
+}
+
+export async function getEvidenceById(
+  id: string,
+): Promise<DBAnticheatEvidence | null> {
+  return await getEvidenceCollection().findOne(
+    { _id: new ObjectId(id) },
+    { projection: { replay: 0 } },
+  );
+}
+
+export async function getReplay(id: string): Promise<Replay | null> {
+  const doc = await getEvidenceCollection().findOne(
+    { _id: new ObjectId(id) },
+    { projection: { replay: 1 } },
+  );
+  return doc?.replay ?? null;
+}
+
+export async function setReviewStatus(
+  id: ObjectId,
+  status: ReviewStatus,
+  reviewedBy: string,
+): Promise<void> {
+  await getEvidenceCollection().updateOne(
+    { _id: id },
+    {
+      $set: {
+        "review.status": status,
+        "review.reviewedBy": reviewedBy,
+        "review.reviewedAt": Date.now(),
+      },
+    },
+  );
+}
+
+/** Attempts of this user still held off the leaderboards. */
+export async function countPendingAttempts(uid: string): Promise<number> {
+  await ensureIndexes();
+  return await getEvidenceCollection().countDocuments({
+    uid,
+    "review.status": "pending",
   });
 }
 
+/** An accepted attempt was a false positive: don't count it toward a flag. */
+export async function forgiveSuspicious(uid: string): Promise<void> {
+  await getUsersCollection().updateOne(
+    { uid, "anticheat.suspicious": { $gt: 0 } },
+    { $inc: { "anticheat.suspicious": -1 } },
+  );
+}
+
+/** One user's evidence, or with no uid the most recent across all users. */
 export async function getEvidence(
-  uid: string,
+  uid: string | undefined,
   limit: number,
-): Promise<DBAnticheatEvidence[]> {
+  pendingOnly = false,
+): Promise<(DBAnticheatEvidence & { name?: string })[]> {
   await ensureIndexes();
-  return await getEvidenceCollection()
-    .find({ uid })
+  const filter = {
+    ...(uid !== undefined ? { uid } : {}),
+    ...(pendingOnly ? { "review.status": "pending" as const } : {}),
+  };
+  const evidence = await getEvidenceCollection()
+    .find(filter, {
+      projection: { replay: 0, "review.result": 0 },
+    })
     .sort({ timestamp: -1 })
     .limit(limit)
     .toArray();
+
+  const uids = [...new Set(evidence.map((e) => e.uid))];
+  const users = await getUsersCollection()
+    .find({ uid: { $in: uids } }, { projection: { uid: 1, name: 1 } })
+    .toArray();
+  const names = new Map(users.map((u) => [u.uid, u.name]));
+  return evidence.map((e) => ({ ...e, name: names.get(e.uid) }));
 }
 
 /** Updates the user's counters and speed baseline as the service decided. */

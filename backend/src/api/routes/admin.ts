@@ -30,6 +30,13 @@ export default s.router(adminContract, {
     handler: async (r) =>
       callController(AdminController.getAnticheatEvidence)(r),
   },
+  getAnticheatReplay: {
+    handler: async (r) => callController(AdminController.getAnticheatReplay)(r),
+  },
+  reviewAnticheatAttempt: {
+    handler: async (r) =>
+      callController(AdminController.reviewAnticheatAttempt)(r),
+  },
   setAnticheatFlag: {
     handler: async (r) => callController(AdminController.setAnticheatFlag)(r),
   },

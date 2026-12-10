@@ -456,6 +456,11 @@ export const limits = {
     max: 60,
   },
 
+  userReviewStatus: {
+    window: "hour",
+    max: 120,
+  },
+
   userFriendGet: {
     window: "hour",
     max: 60,

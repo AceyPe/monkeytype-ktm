@@ -9,6 +9,8 @@ import {
   GetAnticheatEvidenceQuery,
   GetAnticheatEvidenceResponse,
   GetAnticheatFlagsResponse,
+  GetAnticheatReplayResponse,
+  ReviewAnticheatAttemptRequest,
   SetAnticheatFlagRequest,
   RejectReportsRequest,
   SendForgotPasswordEmailRequest,
@@ -20,6 +22,7 @@ import { Configuration } from "@monkeytype/schemas/configuration";
 import { addImportantLog } from "../../dal/logs";
 import { MonkeyRequest } from "../types";
 import * as Anticheat from "../../anticheat/index";
+import { reviewAttempt } from "../../anticheat/review";
 
 export async function test(_req: MonkeyRequest): Promise<MonkeyResponse> {
   return new MonkeyResponse("OK", null);
@@ -59,11 +62,57 @@ export async function getAnticheatFlags(
 export async function getAnticheatEvidence(
   req: MonkeyRequest<GetAnticheatEvidenceQuery>,
 ): Promise<GetAnticheatEvidenceResponse> {
-  const evidence = await Anticheat.getEvidence(req.query.uid, req.query.limit);
+  const evidence = await Anticheat.getEvidence(
+    req.query.uid,
+    req.query.limit,
+    req.query.review === "pending",
+  );
   return new MonkeyResponse(
     "Anticheat evidence retrieved",
-    evidence.map(({ _id, uid: _uid, ...rest }) => rest),
+    evidence.map(({ _id, review, hasReplay, replay: _replay, ...rest }) => ({
+      ...rest,
+      id: _id.toHexString(),
+      hasReplay: hasReplay === true,
+      ...(review !== undefined
+        ? {
+            review: {
+              status: review.status,
+              leaderboard: review.leaderboard,
+              reviewedBy: review.reviewedBy,
+              reviewedAt: review.reviewedAt,
+            },
+          }
+        : {}),
+    })),
   );
+}
+
+export async function getAnticheatReplay(
+  req: MonkeyRequest<undefined, undefined, { evidenceId: string }>,
+): Promise<GetAnticheatReplayResponse> {
+  return new MonkeyResponse(
+    "Replay retrieved",
+    await Anticheat.getReplay(req.params.evidenceId),
+  );
+}
+
+export async function reviewAnticheatAttempt(
+  req: MonkeyRequest<undefined, ReviewAnticheatAttemptRequest>,
+): Promise<MonkeyResponse> {
+  const { evidenceId, action } = req.body;
+  const adminUid = req.ctx.decodedToken.uid;
+  const message = await reviewAttempt(
+    evidenceId,
+    action,
+    adminUid,
+    req.ctx.configuration.dailyLeaderboards,
+  );
+  void addImportantLog(
+    "admin_anticheat_attempt_reviewed",
+    { evidenceId, action, by: adminUid },
+    adminUid,
+  );
+  return new MonkeyResponse(message, null);
 }
 
 export async function setAnticheatFlag(

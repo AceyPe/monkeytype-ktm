@@ -25,7 +25,10 @@ export const AddContestResultResponseDataSchema = z
   .object({
     insertedId: IdSchema,
     improved: z.boolean(),
-    best: ContestResultSummarySchema,
+    /** null when the only attempt so far is held for review */
+    best: ContestResultSummarySchema.nullable(),
+    /** this attempt is held off the leaderboard until an admin reviews it */
+    underReview: z.boolean().optional(),
   })
   .strict();
 export type AddContestResultResponseData = z.infer<

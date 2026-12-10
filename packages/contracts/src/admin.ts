@@ -1,11 +1,13 @@
 import { initContract } from "@ts-rest/core";
 import { z } from "zod";
 import { IdSchema } from "@monkeytype/schemas/util";
+import { ReplaySchema } from "@monkeytype/schemas/results";
 import {
   CommonResponses,
   meta,
   MonkeyResponseSchema,
   responseWithData,
+  responseWithNullableData,
 } from "./util/api";
 
 export const ToggleBanRequestSchema = z
@@ -93,21 +95,53 @@ export type GetAnticheatFlagsResponse = z.infer<
 >;
 
 export const GetAnticheatEvidenceQuerySchema = z.object({
-  uid: IdSchema,
+  /** omit for the most recent evidence across all users */
+  uid: IdSchema.optional(),
+  /** only attempts still held for review */
+  review: z.literal("pending").optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type GetAnticheatEvidenceQuery = z.infer<
   typeof GetAnticheatEvidenceQuerySchema
 >;
 
+const AnticheatReviewStatusSchema = z.enum([
+  "pending",
+  "accepted",
+  "kept",
+  "banned",
+]);
+export type AnticheatReviewStatus = z.infer<typeof AnticheatReviewStatusSchema>;
+
+/** The leaderboard a held attempt belongs to. */
+const AnticheatLeaderboardSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("contest"),
+    contestId: z.string(),
+    contestName: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal("practice"),
+    language: z.string(),
+    mode: z.string(),
+    mode2: z.string(),
+  }),
+]);
+export type AnticheatLeaderboard = z.infer<typeof AnticheatLeaderboardSchema>;
+
 export const GetAnticheatEvidenceResponseSchema = responseWithData(
   z.array(
     z.object({
+      id: z.string(),
+      uid: z.string(),
+      name: z.string().optional(),
       timestamp: z.number(),
       source: z.enum(["practice", "contest"]),
       contestId: z.string().optional(),
       verdict: z.string(),
       signals: z.array(AnticheatSignalSchema),
+      /** typing measurements for review (see the anticheat service) */
+      metrics: z.record(z.number().nullable()).nullable().optional(),
       wpm: z.number(),
       rawWpm: z.number(),
       acc: z.number(),
@@ -116,12 +150,52 @@ export const GetAnticheatEvidenceResponseSchema = responseWithData(
       testDuration: z.number(),
       keySpacing: z.array(z.number()).or(z.literal("toolong")),
       keyDuration: z.array(z.number()).or(z.literal("toolong")),
-      keyCodes: z.array(z.string()).or(z.literal("toolong")).optional(),
+      keyCodes: z
+        .array(z.string())
+        .or(z.literal("toolong"))
+        .nullable()
+        .optional(),
+      /** set when the attempt was held off a leaderboard for review */
+      review: z
+        .object({
+          status: AnticheatReviewStatusSchema,
+          leaderboard: AnticheatLeaderboardSchema,
+          reviewedBy: z.string().optional(),
+          reviewedAt: z.number().optional(),
+        })
+        .optional(),
+      hasReplay: z.boolean(),
     }),
   ),
 );
 export type GetAnticheatEvidenceResponse = z.infer<
   typeof GetAnticheatEvidenceResponseSchema
+>;
+
+export const AnticheatEvidenceIdParamsSchema = z.object({
+  evidenceId: IdSchema,
+});
+
+export const GetAnticheatReplayResponseSchema =
+  responseWithNullableData(ReplaySchema);
+export type GetAnticheatReplayResponse = z.infer<
+  typeof GetAnticheatReplayResponseSchema
+>;
+
+export const ReviewAnticheatAttemptRequestSchema = z
+  .object({
+    evidenceId: IdSchema,
+    /**
+     * accept: the attempt goes on its leaderboard.
+     * keep: it stays off; nothing else changes.
+     * ban: the user is removed from that leaderboard entirely.
+     * unban: lift a ban made from this attempt (the attempt stays off).
+     */
+    action: z.enum(["accept", "keep", "ban", "unban"]),
+  })
+  .strict();
+export type ReviewAnticheatAttemptRequest = z.infer<
+  typeof ReviewAnticheatAttemptRequestSchema
 >;
 
 export const SetAnticheatFlagRequestSchema = z
@@ -201,7 +275,7 @@ export const adminContract = c.router(
     getAnticheatEvidence: {
       summary: "get anticheat evidence",
       description:
-        "Suspicious results of one user, newest first, with the signals that fired and the raw key data.",
+        "Suspicious results of one user (or of everyone, without uid), newest first, with the signals that fired, typing measurements and the raw key data.",
       method: "GET",
       path: "/anticheat/evidence",
       query: GetAnticheatEvidenceQuerySchema.strict(),
@@ -216,6 +290,27 @@ export const adminContract = c.router(
       method: "POST",
       path: "/anticheat/flag",
       body: SetAnticheatFlagRequestSchema,
+      responses: {
+        200: MonkeyResponseSchema,
+      },
+    },
+    getAnticheatReplay: {
+      summary: "get the replay of a held attempt",
+      description: "The words and typing actions recorded with the attempt.",
+      method: "GET",
+      path: "/anticheat/evidence/:evidenceId/replay",
+      pathParams: AnticheatEvidenceIdParamsSchema.strict(),
+      responses: {
+        200: GetAnticheatReplayResponseSchema,
+      },
+    },
+    reviewAnticheatAttempt: {
+      summary: "review a held attempt",
+      description:
+        "Accept a held attempt onto its leaderboard, keep it off, or remove the user from that leaderboard.",
+      method: "POST",
+      path: "/anticheat/review",
+      body: ReviewAnticheatAttemptRequestSchema,
       responses: {
         200: MonkeyResponseSchema,
       },

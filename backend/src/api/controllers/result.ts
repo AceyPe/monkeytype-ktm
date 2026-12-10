@@ -16,6 +16,7 @@ import {
   implemented as anticheatImplemented,
   validateKeys,
   checkResult as checkWithAnticheat,
+  holdAttempt,
   applyDecision as applyAnticheatDecision,
   isFlagged as isAnticheatFlagged,
 } from "../../anticheat/index";
@@ -25,7 +26,10 @@ import {
   incrementDailyLeaderboard,
 } from "../../utils/prometheus";
 import GeorgeQueue from "../../queues/george-queue";
-import { getDailyLeaderboard } from "../../utils/daily-leaderboards";
+import {
+  getDailyLeaderboard,
+  getLeaderboardDisplayName,
+} from "../../utils/daily-leaderboards";
 import AutoRoleList from "../../constants/auto-roles";
 import * as UserDAL from "../../dal/user";
 import { buildMonkeyMail } from "../../utils/monkey-mail";
@@ -69,15 +73,6 @@ import { tryCatch } from "@monkeytype/util/trycatch";
 import { getCachedConfiguration } from "../../init/configuration";
 import * as ContestDAL from "../../dal/contest";
 import { isContestShapedResult } from "./contest-result";
-
-function getLeaderboardDisplayName(
-  user: Pick<UserDAL.DBUser, "uid" | "name" | "firstName" | "lastName">,
-): string {
-  const fullName = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
-  if (fullName !== "") return fullName;
-  if (user.name !== undefined && user.name !== "") return user.name;
-  return user.uid;
-}
 
 if (anticheatImplemented()) {
   Logger.success("Anticheat service configured");
@@ -466,8 +461,10 @@ export async function addResult(
   }
 
   // may flag the user, which keeps them off the leaderboards below (the
-  // result itself is still saved)
-  await applyAnticheatDecision({
+  // result itself is still saved). A suspicious attempt is held: saved to
+  // the history, but no personal best or daily leaderboard until an admin
+  // accepts it (see anticheat/review.ts)
+  const anticheat = await applyAnticheatDecision({
     decision: anticheatDecision,
     event: completedEvent,
     user,
@@ -484,10 +481,12 @@ export async function addResult(
     keySpacingStats.sd = roundTo2(keySpacingStats.sd);
   }
 
+  const held = anticheat.hold && anticheat.evidenceId !== null;
+
   let isPb = false;
   let tagPbs: string[] = [];
 
-  if (!completedEvent.bailedOut) {
+  if (!completedEvent.bailedOut && !held) {
     [isPb, tagPbs] = await Promise.all([
       UserDAL.checkIfPb(uid, user, completedEvent),
       UserDAL.checkIfTagPb(uid, user, completedEvent),
@@ -563,7 +562,7 @@ export async function addResult(
   const isPremium =
     (await UserDAL.checkIfUserIsPremium(user.uid, user)) || undefined;
 
-  if (dailyLeaderboard && validResultCriteria) {
+  if (dailyLeaderboard && validResultCriteria && !held) {
     const leaderboardName = getLeaderboardDisplayName(user);
     incrementDailyLeaderboard(
       completedEvent.mode,
@@ -690,6 +689,25 @@ export async function addResult(
 
   const addedResult = await ResultDAL.addResult(uid, dbresult);
 
+  if (held && anticheat.evidenceId !== null) {
+    await holdAttempt(anticheat.evidenceId, {
+      leaderboard: {
+        kind: "practice",
+        language: completedEvent.language,
+        mode: completedEvent.mode,
+        mode2: completedEvent.mode2,
+      },
+      result: dbresult,
+      resultId: addedResult.insertedId.toHexString(),
+      dayTimestamp: getCurrentDayTimestamp(),
+      pbEligible:
+        !completedEvent.bailedOut &&
+        canFunboxGetPb(completedEvent) &&
+        !stopOnLetterTriggered,
+      dailyEligible: dailyLeaderboard !== null && validResultCriteria,
+    });
+  }
+
   await UserDAL.incrementXp(uid, xpGained.xp);
   await UserDAL.incrementTestActivity(user, completedEvent.timestamp);
 
@@ -707,6 +725,7 @@ export async function addResult(
 
   const data: PostResultResponse = {
     isPb,
+    ...(held ? { underReview: true } : {}),
     tagPbs,
     insertedId: addedResult.insertedId.toHexString(),
     xp: xpGained.xp,

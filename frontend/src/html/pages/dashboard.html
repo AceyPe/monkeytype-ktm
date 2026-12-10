@@ -14,6 +14,10 @@
           <i class="fas fa-users"></i>
           users
         </button>
+        <button data-section="anticheat">
+          <i class="fas fa-user-secret"></i>
+          anticheat
+        </button>
         <button data-section="analytics">
           <i class="fas fa-chart-line"></i>
           analytics
@@ -114,6 +118,50 @@
             <i class="fas fa-plus"></i>
             add question
           </button>
+        </div>
+      </div>
+      <div class="sectionPanel anticheatPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">Anticheat</div>
+          </div>
+          <div class="anticheatToolbar">
+            <div class="buttonGroup anticheatViewButtons">
+              <button type="button" data-view="pending" class="active">
+                <i class="fas fa-inbox"></i>
+                to review
+                <span class="pendingCount"></span>
+              </button>
+              <button type="button" data-view="flagged">
+                <i class="fas fa-flag"></i>
+                flagged users
+              </button>
+              <button type="button" data-view="recent">
+                <i class="fas fa-stream"></i>
+                recent evidence
+              </button>
+            </div>
+            <button type="button" class="textButton anticheatRefresh">
+              <i class="fas fa-sync-alt"></i>
+              refresh
+            </button>
+          </div>
+        </div>
+        <div class="anticheatNote">
+          Highlighted measurements are outside the usual human range. It's a
+          rough guide for review: they don't decide flags. Hover one for what it
+          means.
+        </div>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="anticheatBody hidden">
+          <div class="anticheatList"></div>
+          <div class="anticheatDetail hidden"></div>
         </div>
       </div>
       <div class="sectionPanel seoPanel hidden">

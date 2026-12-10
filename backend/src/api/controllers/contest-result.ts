@@ -15,7 +15,9 @@ import {
   implemented as anticheatImplemented,
   applyDecision as applyAnticheatDecision,
   checkResult as checkWithAnticheat,
+  holdAttempt,
   validateKeys,
+  type AppliedDecision,
 } from "../../anticheat/index";
 import MonkeyStatusCodes from "../../constants/monkey-status-codes";
 import { isAdmin } from "../../dal/admin-uids";
@@ -56,6 +58,7 @@ async function validateContestResultSubmission<TParams>(
 ): Promise<{
   keySpacingStats?: KeyStats;
   keyDurationStats?: KeyStats;
+  anticheat: AppliedDecision;
 }> {
   const user = await UserDAL.getUser(uid, "add contest result");
 
@@ -168,8 +171,9 @@ async function validateContestResultSubmission<TParams>(
   }
 
   // flagged users' contest results are still saved, but hidden from the
-  // contest leaderboard (see getContestLeaderboard)
-  await applyAnticheatDecision({
+  // contest leaderboard (see getContestLeaderboard); suspicious attempts are
+  // held for review (see saveContestResult)
+  const anticheat = await applyAnticheatDecision({
     decision: anticheatDecision,
     event: completedEvent,
     user,
@@ -187,7 +191,7 @@ async function validateContestResultSubmission<TParams>(
     keySpacingStats.sd = roundTo2(keySpacingStats.sd);
   }
 
-  return { keySpacingStats, keyDurationStats };
+  return { keySpacingStats, keyDurationStats, anticheat };
 }
 
 export async function saveContestResult<TParams>(
@@ -198,10 +202,31 @@ export async function saveContestResult<TParams>(
   const completedEvent = req.body.result;
   completedEvent.uid = uid;
 
-  await validateContestResultSubmission(req, completedEvent, uid, contestId);
+  const { anticheat } = await validateContestResultSubmission(
+    req,
+    completedEvent,
+    uid,
+    contestId,
+  );
 
   const user = await UserDAL.getUser(uid, "add contest result");
   const dbresult = buildDbResult(completedEvent, user.name, false);
+
+  if (anticheat.hold && anticheat.evidenceId !== null) {
+    // off the leaderboard until an admin accepts it; the earlier best stays
+    await holdAttempt(anticheat.evidenceId, {
+      leaderboard: { kind: "contest", contestId },
+      result: dbresult,
+    });
+    const best = await ContestResultDAL.getBestContestResult(uid, contestId);
+    void addLog("contest_result_held", { contestId, wpm: dbresult.wpm }, uid);
+    return new MonkeyResponse("Contest result held for review", {
+      insertedId: anticheat.evidenceId.toHexString(),
+      improved: false,
+      best: best === null ? null : toContestResultSummary(best),
+      underReview: true,
+    });
+  }
 
   const upserted = await ContestResultDAL.upsertBestContestResult(
     uid,

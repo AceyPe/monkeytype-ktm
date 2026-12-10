@@ -13,9 +13,13 @@ import { getActiveFunboxesWithFunction } from "./test/funbox/list";
 import { loadPromise } from "./config";
 import { authPromise } from "./firebase";
 import { animate } from "animejs";
+import * as PracticeCipher from "./test/practice-cipher";
+import * as NewWordsOnCopy from "./test/new-words-on-copy";
 
 $(async (): Promise<void> => {
   await loadPromise;
+  void PracticeCipher.sync();
+  NewWordsOnCopy.init();
 
   //this line goes back to pretty much the beginning of the project and im pretty sure its here
   //to make sure the initial theme application doesnt animate the background color
