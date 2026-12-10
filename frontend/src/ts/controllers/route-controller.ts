@@ -1,4 +1,11 @@
 import * as PageController from "./page-controller";
+import * as DashboardAccess from "../states/dashboard-access";
+import * as AccountView from "../states/account-view";
+import * as AdminStatus from "../states/admin-status";
+import {
+  LEADERBOARDS_HIDDEN,
+  LEADERBOARDS_HIDDEN_MESSAGE,
+} from "../constants/leaderboards-visibility";
 import * as TestUI from "../test/test-ui";
 import * as PageTransition from "../states/page-transition";
 import {
@@ -13,6 +20,13 @@ import * as Notifications from "../elements/notifications";
 import { LoadingOptions } from "../pages/page";
 import * as NavigationEvent from "../observables/navigation-event";
 import { checkIfGetParameterExists } from "../utils/misc";
+import Ape from "../ape";
+import * as ActivePage from "../states/active-page";
+import * as PostLoginRedirect from "../utils/post-login-redirect";
+import {
+  getMiniContestStatus,
+  MiniContestSlugSchema,
+} from "@monkeytype/schemas/contests";
 
 //source: https://www.youtube.com/watch?v=OstALBk-jTc
 // https://www.youtube.com/watch?v=OstALBk-jTc
@@ -73,8 +87,91 @@ const routes: Route[] = [
     },
   },
   {
+    path: "/contest",
+    load: async (_params, options) => {
+      if (!isAuthAvailable()) {
+        await navigate("/", options);
+        return;
+      }
+      if (!isAuthenticated()) {
+        await navigate("/login", options);
+        return;
+      }
+      await PageController.change("contest", options);
+    },
+  },
+  {
+    path: "/contests",
+    load: async (_params, options) => {
+      if (!isAuthAvailable()) {
+        await navigate("/", options);
+        return;
+      }
+      if (!isAuthenticated()) {
+        await navigate("/login", options);
+        return;
+      }
+      await PageController.change("contest", options);
+    },
+  },
+  {
+    path: "/mini-contest/:slug",
+    load: async (params, options) => {
+      if (!isAuthAvailable()) {
+        await navigate("/", options);
+        return;
+      }
+      if (!isAuthenticated()) {
+        PostLoginRedirect.remember(window.location.pathname);
+        await navigate("/login", options);
+        return;
+      }
+
+      const leaveWithError = async (message: string): Promise<void> => {
+        Notifications.add(message, -1, { important: true });
+        await navigate("/", { ...options, force: true });
+      };
+
+      const slug = MiniContestSlugSchema.safeParse(params["slug"]);
+      if (!slug.success) {
+        await leaveWithError("Mini-contest not found");
+        return;
+      }
+
+      const response = await Ape.miniContests.getBySlug({
+        params: { slug: slug.data },
+      });
+      if (response.status !== 200) {
+        await leaveWithError(response.body.message);
+        return;
+      }
+
+      const contest = response.body.data;
+      const status = getMiniContestStatus(contest);
+      if (status === "ended") {
+        await leaveWithError("This mini-contest has ended");
+        return;
+      }
+
+      const pageName =
+        status === "active" ? "miniContest" : "miniContestUpcoming";
+      await PageController.change(pageName, {
+        ...options,
+        // moving from one mini-contest to another keeps the same page active
+        force: options.force === true || ActivePage.get() === pageName,
+        data: contest,
+      });
+    },
+  },
+  {
     path: "/leaderboards",
     load: async (_params, options) => {
+      // admins can still open the leaderboards while they are hidden
+      if (LEADERBOARDS_HIDDEN && !(await AdminStatus.isAdmin())) {
+        Notifications.add(LEADERBOARDS_HIDDEN_MESSAGE, 0);
+        await navigate("/", { ...options, force: true });
+        return;
+      }
       await PageController.change("leaderboards", options);
     },
   },
@@ -124,7 +221,46 @@ const routes: Route[] = [
         await navigate("/login", options);
         return;
       }
-      await PageController.change("account", options);
+      const postLoginPath = PostLoginRedirect.take();
+      if (postLoginPath !== null) {
+        await navigate(postLoginPath, options);
+        return;
+      }
+
+      // admins can open another user's account stats with /account?uid=<uid>
+      const viewUid = new URLSearchParams(window.location.search).get("uid");
+      const previousViewedUid = AccountView.getViewedUid();
+
+      if (
+        viewUid !== null &&
+        viewUid !== "" &&
+        viewUid !== getAuthenticatedUser()?.uid
+      ) {
+        const adminStatus = await Ape.users.getAdminStatus();
+        if (adminStatus.status !== 200 || !adminStatus.body.data.isAdmin) {
+          Notifications.add("Admin access required", -1);
+          await navigate("/account", { ...options, force: true });
+          return;
+        }
+        if (viewUid !== previousViewedUid) {
+          AccountView.clear();
+          if (!(await AccountView.load(viewUid))) {
+            await navigate("/account", { ...options, force: true });
+            return;
+          }
+        }
+      } else {
+        AccountView.clear();
+      }
+
+      await PageController.change("account", {
+        ...options,
+        // switching between your own and another user's stats keeps the same page active
+        force:
+          options.force === true ||
+          (ActivePage.get() === "account" &&
+            previousViewedUid !== AccountView.getViewedUid()),
+      });
     },
   },
   {
@@ -194,6 +330,37 @@ const routes: Route[] = [
       }
 
       await PageController.change("friends", options);
+    },
+  },
+  {
+    path: "/dashboard",
+    load: async (_params, options) => {
+      if (!isAuthAvailable()) {
+        await navigate("/", options);
+        return;
+      }
+      if (!isAuthenticated()) {
+        await navigate("/login", options);
+        return;
+      }
+
+      const adminStatus = await Ape.users.getAdminStatus();
+      const access =
+        adminStatus.status !== 200
+          ? null
+          : adminStatus.body.data.isAdmin
+            ? "admin"
+            : adminStatus.body.data.isMiniContestCreator
+              ? "miniContestCreator"
+              : null;
+      if (access === null) {
+        Notifications.add("Admin access required", -1);
+        await navigate("/", options);
+        return;
+      }
+      DashboardAccess.set(access);
+
+      await PageController.change("dashboard", options);
     },
   },
 ];
@@ -287,6 +454,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
-NavigationEvent.subscribe((it) => {
-  void navigate(it.url, { data: it.data });
+NavigationEvent.subscribe(async (it) => {
+  await navigate(it.url, { data: it.data, force: it.force });
 });

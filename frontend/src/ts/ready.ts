@@ -1,6 +1,9 @@
 import * as Misc from "./utils/misc";
 import * as MonkeyPower from "./elements/monkey-power";
 import * as MerchBanner from "./elements/merch-banner";
+import * as ContestBanner from "./elements/contest-banner";
+import * as ContestUpcomingBar from "./elements/contest-upcoming-bar";
+import * as SeoController from "./controllers/seo-controller";
 import * as ConnectionState from "./states/connection";
 // import * as AccountButton from "./elements/account-button";
 //@ts-expect-error no types for this package
@@ -10,14 +13,21 @@ import { getActiveFunboxesWithFunction } from "./test/funbox/list";
 import { loadPromise } from "./config";
 import { authPromise } from "./firebase";
 import { animate } from "animejs";
+import * as PracticeCipher from "./test/practice-cipher";
+import * as NewWordsOnCopy from "./test/new-words-on-copy";
 
 $(async (): Promise<void> => {
   await loadPromise;
+  void PracticeCipher.sync();
+  NewWordsOnCopy.init();
 
   //this line goes back to pretty much the beginning of the project and im pretty sure its here
   //to make sure the initial theme application doesnt animate the background color
   $("body").css("transition", "background .25s, transform .05s");
   MerchBanner.showIfNotClosedBefore();
+  void ContestBanner.showIfContestToday();
+  void ContestUpcomingBar.show();
+  void SeoController.load();
 
   for (const fb of getActiveFunboxesWithFunction("applyGlobalCSS")) {
     fb.functions.applyGlobalCSS();

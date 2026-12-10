@@ -79,6 +79,11 @@ function hydrateInputs(): void {
   githubInput.val(socialProfiles?.github ?? "");
   websiteInput.val(socialProfiles?.website ?? "");
   badgeIdsSelect.html("");
+  // nothing to choose from until an admin grants a badge
+  $("#editProfileModal .badgeSelection").toggleClass(
+    "hidden",
+    badges.length === 0,
+  );
   showActivityOnPublicProfileInput.checked =
     showActivityOnPublicProfile || false;
 

@@ -10,4 +10,7 @@ export default s.router(contactContract, {
     handler: async (r) =>
       callController(ContactController.sendContactMessage)(r),
   },
+  reportUser: {
+    handler: async (r) => callController(ContactController.sendUserReport)(r),
+  },
 });

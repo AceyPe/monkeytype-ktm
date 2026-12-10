@@ -4,8 +4,13 @@ import * as ConnectionsDal from "../../dal/connections";
 import MonkeyError from "../../utils/error";
 import * as DailyLeaderboards from "../../utils/daily-leaderboards";
 import * as WeeklyXpLeaderboard from "../../services/weekly-xp-leaderboard";
+import * as XpLeaderboardDAL from "../../dal/xp-leaderboard";
 import {
   DailyLeaderboardQuery,
+  GetAllTimeXpLeaderboardQuery,
+  GetAllTimeXpLeaderboardRankQuery,
+  GetAllTimeXpLeaderboardRankResponse,
+  GetAllTimeXpLeaderboardResponse,
   GetDailyLeaderboardQuery,
   GetDailyLeaderboardRankQuery,
   GetDailyLeaderboardResponse,
@@ -57,11 +62,14 @@ export async function getLeaderboard(
   });
   const rankSort = resolveRankSortOptions({ rankSortBy, rankSortDirection });
 
-  if (
-    mode !== "time" ||
-    (mode2 !== "15" && mode2 !== "60") ||
-    language !== "english"
-  ) {
+  const isAllTimeLeaderboard =
+    LeaderboardsDAL.ALL_TIME_MODES.some(
+      (it) => it.mode === mode && it.mode2 === mode2,
+    ) &&
+    (LeaderboardsDAL.ALL_TIME_LANGUAGES as readonly string[]).includes(
+      language,
+    );
+  if (!isAllTimeLeaderboard) {
     throw new MonkeyError(404, "There is no leaderboard for this mode");
   }
 
@@ -322,6 +330,61 @@ export async function getWeeklyXpLeaderboardRank(
   );
 
   return new MonkeyResponse("Weekly xp leaderboard rank retrieved", rankEntry);
+}
+
+export async function getAllTimeXpLeaderboard(
+  req: MonkeyRequest<GetAllTimeXpLeaderboardQuery>,
+): Promise<GetAllTimeXpLeaderboardResponse> {
+  const {
+    page,
+    pageSize,
+    friendsOnly,
+    rankScope,
+    regionFilter,
+    sectionFilter,
+    rankSortBy,
+    rankSortDirection,
+  } = req.query;
+  const { uid } = req.ctx.decodedToken;
+
+  const friendUids = await getFriendsUids(
+    uid,
+    friendsOnly === true,
+    req.ctx.configuration.connections,
+  );
+
+  const results = await XpLeaderboardDAL.getAllTimeXp(
+    page,
+    pageSize,
+    friendUids,
+    resolveRankFilterTarget({ rankScope, regionFilter, sectionFilter }),
+    resolveRankSortOptions({ rankSortBy, rankSortDirection }),
+  );
+
+  return new MonkeyResponse("All-time xp leaderboard retrieved", {
+    entries: results.entries,
+    count: results.count,
+    pageSize,
+  });
+}
+
+export async function getAllTimeXpLeaderboardRank(
+  req: MonkeyRequest<GetAllTimeXpLeaderboardRankQuery>,
+): Promise<GetAllTimeXpLeaderboardRankResponse> {
+  const { uid } = req.ctx.decodedToken;
+
+  const friendUids = await getFriendsUids(
+    uid,
+    req.query.friendsOnly === true,
+    req.ctx.configuration.connections,
+  );
+
+  const rankEntry = await XpLeaderboardDAL.getAllTimeXpRank(uid, friendUids);
+
+  return new MonkeyResponse(
+    "All-time xp leaderboard rank retrieved",
+    rankEntry,
+  );
 }
 
 async function getFriendsUids(

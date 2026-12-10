@@ -8,6 +8,7 @@ import * as ReportDal from "../../../src/dal/report";
 import * as LogsDal from "../../../src/dal/logs";
 import GeorgeQueue from "../../../src/queues/george-queue";
 import * as AuthUtil from "../../../src/utils/auth";
+import * as AnticheatStore from "../../../src/anticheat/store";
 
 import { enableRateLimitExpects } from "../../__testData__/rate-limit";
 
@@ -555,6 +556,73 @@ describe("AdminController", () => {
           .send({ email: "meowdec@example.com" })
           .set("Authorization", `Bearer ${uid}`),
       ).toBeRateLimited({ max: 1, windowMs: 5000 });
+    });
+  });
+
+  describe("get anticheat evidence", () => {
+    const getEvidenceMock = vi.spyOn(AnticheatStore, "getEvidence");
+    const victimUid = new ObjectId().toHexString();
+    const evidence = {
+      _id: new ObjectId(),
+      uid: victimUid,
+      name: "victim",
+      timestamp: 1000,
+      source: "practice" as const,
+      verdict: "flag",
+      signals: [
+        {
+          id: "speed_review",
+          severity: "strong" as const,
+          value: 251.9,
+          detail: "Above the 200 wpm review limit",
+        },
+      ],
+      metrics: { holdSkew: -0.07, longestGapMs: 107, bigramSplitHalfR: null },
+      wpm: 251.9,
+      rawWpm: 251.9,
+      acc: 100,
+      mode: "time",
+      mode2: "15",
+      testDuration: 15.01,
+      keySpacing: [38, 48],
+      keyDuration: [103, 89, 92],
+      // stored as null when an old client sent no key codes
+      keyCodes: null as unknown as undefined,
+    };
+
+    beforeEach(() => {
+      getEvidenceMock.mockClear().mockResolvedValue([evidence]);
+    });
+
+    it("returns the latest evidence of all users without uid", async () => {
+      const { body } = await mockApp
+        .get("/admin/anticheat/evidence")
+        .set("Authorization", `Bearer ${uid}`)
+        .expect(200);
+
+      expect(getEvidenceMock).toHaveBeenCalledWith(undefined, 20, false);
+      const { _id, ...rest } = evidence;
+      expect(body.data).toEqual([
+        { ...rest, id: _id.toHexString(), hasReplay: false },
+      ]);
+    });
+
+    it("returns one user's evidence", async () => {
+      await mockApp
+        .get("/admin/anticheat/evidence")
+        .query({ uid: victimUid, limit: 5 })
+        .set("Authorization", `Bearer ${uid}`)
+        .expect(200);
+
+      expect(getEvidenceMock).toHaveBeenCalledWith(victimUid, 5, false);
+    });
+
+    it("fails for non-admins", async () => {
+      await expectFailForNonAdmin(
+        mockApp
+          .get("/admin/anticheat/evidence")
+          .set("Authorization", `Bearer ${uid}`),
+      );
     });
   });
 

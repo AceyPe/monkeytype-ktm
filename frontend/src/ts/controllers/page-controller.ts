@@ -1,9 +1,11 @@
 import * as Misc from "../utils/misc";
-import * as Strings from "../utils/strings";
 import * as ActivePage from "../states/active-page";
 import * as Settings from "../pages/settings";
 import * as Account from "../pages/account";
 import * as PageTest from "../pages/test";
+import * as PageContest from "../pages/contest";
+import * as PageMiniContest from "../pages/mini-contest";
+import * as PageMiniContestUpcoming from "../pages/mini-contest-upcoming";
 import * as PageAbout from "../pages/about";
 import * as PageTeam from "../pages/team";
 import * as PageLogin from "../pages/login";
@@ -13,11 +15,13 @@ import * as PageProfileSearch from "../pages/profile-search";
 import * as Friends from "../pages/friends";
 import * as Page404 from "../pages/404";
 import * as PageLeaderboards from "../pages/leaderboards";
+import * as PageDashboard from "../pages/dashboard";
 import * as PageAccountSettings from "../pages/account-settings";
 import * as PageTransition from "../states/page-transition";
 import * as AdController from "../controllers/ad-controller";
 import * as Focus from "../test/focus";
 import Page, { PageName, LoadingOptions } from "../pages/page";
+import * as SeoController from "./seo-controller";
 
 type ChangeOptions = {
   force?: boolean;
@@ -25,66 +29,6 @@ type ChangeOptions = {
   data?: unknown;
   loadingOptions?: LoadingOptions;
 };
-
-type SeoMetadata = {
-  title: string;
-  description: string;
-};
-
-const SEO_KEYWORDS = [
-  "typing",
-  "speed",
-  "test",
-  "keyboard",
-  "marathon",
-  "competition",
-  "contest",
-  "IEEE",
-  "IEEE typing competition",
-  "Keyboard typing marathon",
-  "Typing speed test event",
-  "IEEE student competition",
-  "Online typing challenge 2025",
-  "KTM",
-  "Typing test",
-  "Typing contest",
-  "Keyboard Typing Marathon",
-  "IEEE KTM 2025",
-  "Professional Typing Competition",
-  "Competitive Typing Tournament",
-  "IEEE events",
-  "IEEE competitions",
-  "WPM speed contest",
-  "coding typing speed test",
-  "technical typing marathon",
-].join(", ");
-
-const HOME_SEO_METADATA: SeoMetadata = {
-  title: "IEEE Keyboard Typing Marathon | Global Online Typing Competition",
-  description:
-    "Join the IEEE Keyboard Typing Marathon and compete with participants worldwide, showcase your typing skills, and win exciting prizes. Are you the fastest typist? Join now!",
-};
-
-const SEO_METADATA_BY_PAGE: Partial<Record<PageName, SeoMetadata>> = {
-  test: HOME_SEO_METADATA,
-  about: {
-    title: "About the IEEE Keyboard Typing Marathon | Vision & Mission",
-    description:
-      "Discover the story behind the IEEE Keyboard Typing Marathon (KTM). Learn about our mission to promote digital literacy and technical excellence through competitive typing.",
-  },
-  team: {
-    title: "IEEE Keyboard Typing Marathon | Team",
-    description:
-      "Meet the dedicated IEEE volunteers behind the KTM. Learn more about the committee driving this global typing initiative.",
-  },
-};
-
-function setMetaContent(selector: string, content: string): void {
-  const metaTag = document.querySelector(selector);
-  if (metaTag instanceof HTMLMetaElement) {
-    metaTag.content = content;
-  }
-}
 
 function updateOpenGraphUrl(): void {
   const ogUrlTag = document.querySelector('meta[property="og:url"]');
@@ -100,30 +44,6 @@ function updateOpenGraphUrl(): void {
     newOgUrlTag.content = currentUrl;
     document.head.appendChild(newOgUrlTag);
   }
-}
-
-function updateTitle(nextPage: { id: string; display?: string }): void {
-  const seoMetadata = SEO_METADATA_BY_PAGE[nextPage.id as PageName];
-  if (seoMetadata !== undefined) {
-    Misc.updateTitle(seoMetadata.title);
-  } else {
-    const titleString =
-      nextPage.display ?? Strings.capitalizeFirstLetterOfEachWord(nextPage.id);
-    Misc.updateTitle(`${titleString} | IEEE KTM`);
-  }
-}
-
-function updateSeoMetadata(nextPage: { id: string }): void {
-  const seoMetadata =
-    SEO_METADATA_BY_PAGE[nextPage.id as PageName] ?? HOME_SEO_METADATA;
-
-  setMetaContent('meta[name="name"]', seoMetadata.title);
-  setMetaContent('meta[name="description"]', seoMetadata.description);
-  setMetaContent('meta[name="keywords"]', SEO_KEYWORDS);
-  setMetaContent('meta[property="og:title"]', seoMetadata.title);
-  setMetaContent('meta[property="og:description"]', seoMetadata.description);
-  setMetaContent('meta[name="twitter:title"]', seoMetadata.title);
-  setMetaContent('meta[name="twitter:description"]', seoMetadata.description);
 }
 
 async function showSyncLoading({
@@ -258,6 +178,9 @@ export async function change(
   const pages = {
     loading: PageLoading.page,
     test: PageTest.page,
+    contest: PageContest.page,
+    miniContest: PageMiniContest.page,
+    miniContestUpcoming: PageMiniContestUpcoming.page,
     settings: Settings.page,
     about: PageAbout.page,
     team: PageTeam.page,
@@ -269,6 +192,7 @@ export async function change(
     404: Page404.page,
     accountSettings: PageAccountSettings.page,
     leaderboards: PageLeaderboards.page,
+    dashboard: PageDashboard.page,
   };
 
   const previousPage = pages[ActivePage.get()];
@@ -314,8 +238,7 @@ export async function change(
       keyframeAbortController = null;
     }
     //between
-    updateTitle(nextPage);
-    updateSeoMetadata(nextPage);
+    SeoController.applyPage(nextPage);
     ActivePage.set(nextPage.id);
     updateOpenGraphUrl();
     Focus.set(false);

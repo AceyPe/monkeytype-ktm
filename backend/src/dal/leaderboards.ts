@@ -11,7 +11,7 @@ import {
 import { addLog } from "./logs";
 import { Collection, Document, ObjectId } from "mongodb";
 import { LeaderboardEntry } from "@monkeytype/schemas/leaderboards";
-import { DBUser, getUsersCollection } from "./user";
+import { DBUser, getSelectedBadgeId, getUsersCollection } from "./user";
 import MonkeyError from "../utils/error";
 import { aggregateWithAcceptedConnections } from "./connections";
 import {
@@ -23,13 +23,23 @@ import {
   RankSortOptions,
 } from "../utils/geocode-rank-scope";
 
+/** Languages that get an all-time leaderboard for every all-time mode. */
+export const ALL_TIME_LANGUAGES = ["english", "spanish", "arabic"] as const;
+
+/** Modes that have an all-time leaderboard. */
+export const ALL_TIME_MODES = [
+  { mode: "time", mode2: "15" },
+  { mode: "time", mode2: "60" },
+  { mode: "words", mode2: "10" },
+] as const;
+
 export type DBLeaderboardEntry = LeaderboardEntry & {
   _id: ObjectId;
 };
 
 type LeaderboardIdentityFields = Pick<
   DBUser,
-  "_id" | "uid" | "firstName" | "lastName" | "geocode"
+  "_id" | "uid" | "firstName" | "lastName" | "geocode" | "inventory"
 >;
 
 function getCollectionName(key: {
@@ -405,7 +415,15 @@ async function hydrateLeaderboardIdentityFields(
   const users = await getUsersCollection()
     .find(
       { uid: { $in: entries.map((it) => it.uid) } },
-      { projection: { uid: 1, firstName: 1, lastName: 1, geocode: 1 } },
+      {
+        projection: {
+          uid: 1,
+          firstName: 1,
+          lastName: 1,
+          geocode: 1,
+          "inventory.badges": 1,
+        },
+      },
     )
     .toArray();
 
@@ -417,12 +435,17 @@ async function hydrateLeaderboardIdentityFields(
     const identity = byUid.get(entry.uid);
     if (identity === undefined) return entry;
 
+    // read the badge live so a newly selected one shows before the next rebuild
+    const { badgeId: _snapshotBadgeId, ...rest } = entry;
+    const badgeId = getSelectedBadgeId(identity);
+
     return {
-      ...entry,
+      ...rest,
       mongoId: identity._id.toHexString(),
       firstName: identity.firstName ?? entry.firstName,
       lastName: identity.lastName ?? entry.lastName,
       geocode: identity.geocode ?? entry.geocode,
+      ...(badgeId !== undefined ? { badgeId } : {}),
     };
   });
 }
@@ -453,6 +476,9 @@ export async function update(
             $gt: 0,
           },
           banned: {
+            $ne: true,
+          },
+          "anticheat.flagged": {
             $ne: true,
           },
           lbOptOut: {
@@ -841,12 +867,21 @@ async function createIndex(
 export async function createIndicies(): Promise<void> {
   const minTimeTyping = (await getLiveConfiguration()).leaderboards
     .minTimeTyping;
-  await createIndex("lbPersonalBests.time.15.english", minTimeTyping);
-  await createIndex("lbPersonalBests.time.60.english", minTimeTyping);
+  for (const language of ALL_TIME_LANGUAGES) {
+    for (const { mode, mode2 } of ALL_TIME_MODES) {
+      await createIndex(
+        `lbPersonalBests.${mode}.${mode2}.${language}`,
+        minTimeTyping,
+      );
+    }
+  }
 
   if (isDevEnvironment()) {
     Logger.info("Updating leaderboards in dev mode...");
-    await update("time", "15", "english");
-    await update("time", "60", "english");
+    for (const language of ALL_TIME_LANGUAGES) {
+      for (const { mode, mode2 } of ALL_TIME_MODES) {
+        await update(mode, mode2, language);
+      }
+    }
   }
 }

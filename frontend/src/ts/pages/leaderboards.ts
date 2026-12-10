@@ -1,6 +1,8 @@
 import { PageWithUrlParams } from "./page";
+import * as ReviewNotice from "../elements/review-notice";
 import * as Skeleton from "../utils/skeleton";
 import Config from "../config";
+import type { Contest } from "@monkeytype/schemas/contests";
 import {
   LeaderboardEntry,
   XpLeaderboardEntry,
@@ -66,7 +68,12 @@ import {
   type LeaderboardFilterValues,
 } from "../elements/leaderboard-filter-dropdowns";
 
-const LeaderboardTypeSchema = z.enum(["allTime", "weekly", "daily"]);
+const LeaderboardTypeSchema = z.enum([
+  "allTime",
+  "allTimeXp",
+  "weekly",
+  "daily",
+]);
 type LeaderboardType = z.infer<typeof LeaderboardTypeSchema>;
 const RegionFilterSchema = z.enum([
   "1",
@@ -166,6 +173,12 @@ function handleFilterChange(values: LeaderboardFilterValues): void {
   updateTitle();
   updateContent();
   updateGetParameters();
+  updateClearFiltersButton();
+}
+
+function updateClearFiltersButton(): void {
+  const hasFilter = state.regionFilter !== "" || state.sectionFilter !== "";
+  $(".page.pageLeaderboards .lbClearFilters").toggleClass("hidden", !hasFilter);
 }
 
 function getSortRank(
@@ -244,12 +257,17 @@ function getTypingLeaderboardStatsModalRows(
   ];
 }
 
+/** Weekly boards count what was earned that week, all-time counts the total. */
+function getXpLabel(): string {
+  return state.type === "allTimeXp" ? "total xp" : "xp gained";
+}
+
 function getWeeklyLeaderboardStatsModalRows(
   entry: XpLeaderboardEntry,
 ): LeaderboardStatsModalRow[] {
   const regionNumber = getRegionNumberFromGeocode(entry.geocode);
   return [
-    ["xp gained", formatWeeklyXpValue(entry.totalXp)],
+    [getXpLabel(), formatWeeklyXpValue(entry.totalXp)],
     ["time typed", formatWeeklyTimeTyped(entry.timeTypedSeconds)],
     [
       "last activity",
@@ -333,11 +351,18 @@ function closeLeaderboardEntryStatsModal(): void {
   dlg.close();
 }
 
+const ALL_TIME_LANGUAGES = ["english", "spanish", "arabic"] as const;
+type AllTimeLanguage = (typeof ALL_TIME_LANGUAGES)[number];
+
+function isAllTimeLanguage(language: unknown): language is AllTimeLanguage {
+  return ALL_TIME_LANGUAGES.includes(language as AllTimeLanguage);
+}
+
 type AllTimeState = {
   type: "allTime";
-  mode: "time";
-  mode2: "15" | "60";
-  language: "english";
+  mode: "time" | "words";
+  mode2: "15" | "60" | "10";
+  language: AllTimeLanguage;
   data: LeaderboardEntry[] | null;
   count: number;
   userData: LeaderboardEntry | null;
@@ -346,6 +371,13 @@ type AllTimeState = {
 type WeeklyState = {
   type: "weekly";
   lastWeek: boolean;
+  data: XpLeaderboardEntry[] | null;
+  count: number;
+  userData: XpLeaderboardEntry | null;
+};
+
+type AllTimeXpState = {
+  type: "allTimeXp";
   data: XpLeaderboardEntry[] | null;
   count: number;
   userData: XpLeaderboardEntry | null;
@@ -363,8 +395,13 @@ type DailyState = {
   userData: LeaderboardEntry | null;
 };
 
+const LeaderboardBoardSchema = z.enum(["practice", "contest", "mini-contest"]);
+type LeaderboardBoard = z.infer<typeof LeaderboardBoardSchema>;
+
 type State = {
   type: LeaderboardType;
+  board: LeaderboardBoard;
+  contestId: string | null;
   loading: boolean;
   updating: boolean;
   page: number;
@@ -379,14 +416,17 @@ type State = {
   error?: string;
   scrollToUserAfterFill: boolean;
   goToUserPage: boolean;
-} & (AllTimeState | WeeklyState | DailyState);
+} & (AllTimeState | AllTimeXpState | WeeklyState | DailyState);
 
 const state = {
   loading: true,
   updating: false,
+  board: "practice",
+  contestId: null,
   type: "allTime",
   mode: "time",
   mode2: "15",
+  language: "english",
   data: null,
   userData: null,
   page: 0,
@@ -418,6 +458,8 @@ const SelectorSchema = z.object({
 const UrlParameterSchema = SelectorSchema.extend({
   page: z.number(),
   goToUserPage: z.boolean(),
+  board: LeaderboardBoardSchema,
+  contestId: z.string(),
 }).partial();
 type UrlParameter = z.infer<typeof UrlParameterSchema>;
 
@@ -439,34 +481,260 @@ type ValidLeaderboards = {
 const validLeaderboards: ValidLeaderboards = {
   allTime: {
     time: {
-      "15": ["english"],
-      "60": ["english"],
+      "15": [...ALL_TIME_LANGUAGES],
+      "60": [...ALL_TIME_LANGUAGES],
+    },
+    words: {
+      "10": [...ALL_TIME_LANGUAGES],
     },
   },
   daily: {},
 };
 
+let publicContests: Contest[] = [];
+let publicContestsLoaded = false;
+let leaderboardRequestId = 0;
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function isContestBoard(): boolean {
+  return state.board !== "practice";
+}
+
+function contestLabel(): string {
+  return state.board === "mini-contest" ? "mini-contest" : "contest";
+}
+
+function resetPublicContests(): void {
+  publicContests = [];
+  publicContestsLoaded = false;
+}
+
+function sortedContests(): Contest[] {
+  return [...publicContests].sort((a, b) => b.date - a.date);
+}
+
+function applyContestSelection(): void {
+  const contests = sortedContests();
+  const selected = contests.find((contest) => contest._id === state.contestId);
+  state.contestId = selected?._id ?? contests[0]?._id ?? null;
+}
+
+function updateSourceToggle(): void {
+  const root = $(".page.pageLeaderboards .leaderboardSourceToggle");
+  root.find("button").removeClass("active");
+  root.find(`button[data-board='${state.board}']`).addClass("active");
+  root.find("button").attr("aria-selected", "false");
+  root
+    .find(`button[data-board='${state.board}']`)
+    .attr("aria-selected", "true");
+}
+
+function updateContestButtons(): void {
+  const contestGroup = $(".page.pageLeaderboards .buttonGroup.contestButtons");
+
+  if (!isContestBoard()) {
+    contestGroup.addClass("hidden").empty();
+    return;
+  }
+
+  contestGroup.removeClass("hidden");
+  const contests = sortedContests();
+
+  if (contests.length === 0) {
+    contestGroup.html(
+      `<div class="emptyContests">No public ${contestLabel()}s</div>`,
+    );
+    return;
+  }
+
+  contestGroup.html(
+    contests
+      .map(
+        (contest) => `
+          <button type="button" data-contest-id="${escapeHtml(contest._id)}" class="${
+            contest._id === state.contestId ? "active" : ""
+          }">
+            <i class="fas fa-trophy"></i>
+            ${escapeHtml(contest.title)}
+          </button>
+        `,
+      )
+      .join(""),
+  );
+}
+
+async function ensurePublicContests(requestId: number): Promise<boolean> {
+  if (publicContestsLoaded) return true;
+
+  const response =
+    state.board === "mini-contest"
+      ? await Ape.miniContests.getPublic()
+      : await Ape.contests.get();
+  if (requestId !== leaderboardRequestId) return false;
+  if (response.status !== 200) {
+    publicContests = [];
+    state.error = response.body.message ?? `Failed to load ${contestLabel()}s`;
+    Notifications.add(state.error, -1);
+    return false;
+  }
+
+  publicContests = response.body.data.filter(
+    (contest) => contest.leaderboardPublic,
+  );
+  publicContestsLoaded = true;
+  return true;
+}
+
+async function requestContestData(
+  update: boolean,
+  requestId: number,
+): Promise<void> {
+  if (update) {
+    state.updating = true;
+    state.error = undefined;
+  } else {
+    state.loading = true;
+    state.error = undefined;
+    state.data = null;
+    state.userData = null;
+  }
+  updateContent();
+
+  const loaded = await ensurePublicContests(requestId);
+  if (requestId !== leaderboardRequestId) return;
+  if (!loaded) {
+    state.loading = false;
+    state.updating = false;
+    updateContent();
+    return;
+  }
+
+  applyContestSelection();
+  updateSideButtons();
+  updateTitle();
+  updateGetParameters();
+
+  if (state.contestId === null) {
+    state.data = [] as LeaderboardEntry[];
+    state.count = 0;
+    state.loading = false;
+    state.updating = false;
+    updateContent();
+    return;
+  }
+
+  const contestId = state.contestId;
+  const response = await Ape[
+    state.board === "mini-contest" ? "miniContests" : "contests"
+  ].getLeaderboard({
+    params: { contestId },
+    query: {
+      page: state.page,
+      pageSize: state.pageSize,
+      rankScope: state.rankScope === "global" ? undefined : state.rankScope,
+      regionFilter: state.regionFilter || undefined,
+      sectionFilter: state.sectionFilter || undefined,
+      rankSortBy:
+        state.rankSortBy === "global" && state.rankSortDirection === "asc"
+          ? undefined
+          : state.rankSortBy,
+      rankSortDirection:
+        state.rankSortBy === "global" && state.rankSortDirection === "asc"
+          ? undefined
+          : state.rankSortDirection,
+    },
+  });
+
+  if (
+    requestId !== leaderboardRequestId ||
+    !isContestBoard() ||
+    state.contestId !== contestId
+  ) {
+    return;
+  }
+
+  state.loading = false;
+  state.updating = false;
+
+  if (response.status === 200) {
+    state.data = response.body.data.entries as LeaderboardEntry[];
+    state.count = response.body.data.count;
+    state.pageSize = response.body.data.pageSize;
+    state.error = undefined;
+  } else {
+    state.data = null;
+    state.count = 0;
+    state.error =
+      response.status === 404
+        ? `${capitalizeFirstLetter(contestLabel())} not found`
+        : response.status === 403
+          ? `${capitalizeFirstLetter(contestLabel())} leaderboard is not public`
+          : (response.body.message ?? "Something went wrong");
+    Notifications.add(state.error, -1);
+  }
+
+  updateContent();
+}
+
 function updateTitle(): void {
+  if (isContestBoard()) {
+    const contest = publicContests.find(
+      (entry) => entry._id === state.contestId,
+    );
+    $(".page.pageLeaderboards .bigtitle button").addClass("hidden");
+    $(".page.pageLeaderboards .bigtitle .subtext .divider").addClass("hidden");
+
+    if (contest === undefined) {
+      state.title = `${capitalizeFirstLetter(contestLabel())} Leaderboard`;
+      $(".page.pageLeaderboards .bigtitle > .text").text(state.title);
+      $(".page.pageLeaderboards .bigtitle .subtext").addClass("hidden");
+      return;
+    }
+
+    state.title = contest.title;
+    $(".page.pageLeaderboards .bigtitle > .text").text(state.title);
+    $(".page.pageLeaderboards .bigtitle .subtext").removeClass("hidden");
+    const text = $(".page.pageLeaderboards .bigtitle .subtext > .text");
+    text.text(`${format(new UTCDateMini(contest.date), utcDateFormat)} UTC`);
+    text.removeAttr("aria-label");
+    return;
+  }
+
   const type =
     state.type === "allTime"
       ? "All-time"
-      : state.type === "weekly"
-        ? "Weekly XP"
-        : "Daily";
+      : state.type === "allTimeXp"
+        ? "All-time XP"
+        : state.type === "weekly"
+          ? "Weekly XP"
+          : "Daily";
 
   const friend = state.friendsOnly ? "Friends " : "";
   const filterLabel = getActiveFilterLabel();
   const rankScopeLabel = filterLabel === "" ? "" : `${filterLabel} `;
 
   const language =
-    state.type !== "weekly" ? capitalizeFirstLetter(state.language) : "";
+    state.type === "allTime" || state.type === "daily"
+      ? capitalizeFirstLetter(state.language)
+      : "";
 
   const mode =
-    state.type !== "weekly"
+    state.type === "allTime" || state.type === "daily"
       ? ` ${capitalizeFirstLetter(state.mode)} ${state.mode2}`
       : "";
 
-  state.title = `${rankScopeLabel}${type} ${language} ${mode} ${friend}Leaderboard`;
+  state.title =
+    `${rankScopeLabel}${type} ${language} ${mode} ${friend}Leaderboard`
+      .replace(/\s+/g, " ")
+      .trim();
   $(".page.pageLeaderboards .bigtitle >.text").text(state.title);
 
   $(".page.pageLeaderboards .bigtitle .subtext").addClass("hidden");
@@ -550,6 +818,12 @@ function updateTitle(): void {
 }
 
 async function requestData(update = false): Promise<void> {
+  const requestId = ++leaderboardRequestId;
+  if (isContestBoard()) {
+    await requestContestData(update, requestId);
+    return;
+  }
+
   if (update) {
     state.updating = true;
     state.error = undefined;
@@ -567,7 +841,7 @@ async function requestData(update = false): Promise<void> {
         PaginationQuery &
         FriendsOnlyQuery & {
           rankScope?: RankScope;
-          regionFilter?: string;
+          regionFilter?: RegionCode;
           sectionFilter?: string;
           rankSortBy?: RankSortBy;
           rankSortDirection?: RankSortDirection;
@@ -611,8 +885,8 @@ async function requestData(update = false): Promise<void> {
   let requests;
   if (state.type === "allTime") {
     requests = defineRequests(Ape.leaderboards.get, Ape.leaderboards.getRank, {
-      language: "english",
-      mode: "time",
+      language: state.language,
+      mode: state.mode,
       mode2: state.mode2,
     });
   } else if (state.type === "daily") {
@@ -633,6 +907,12 @@ async function requestData(update = false): Promise<void> {
       {
         weeksBefore: state.lastWeek ? 1 : undefined,
       },
+    );
+  } else if (state.type === "allTimeXp") {
+    requests = defineRequests(
+      Ape.leaderboards.getAllTimeXp,
+      Ape.leaderboards.getAllTimeXpRank,
+      {},
     );
   } else {
     throw new Error("unknown state type");
@@ -664,6 +944,8 @@ async function requestData(update = false): Promise<void> {
     requests.data(),
     requests.rank?.(),
   ]);
+
+  if (requestId !== leaderboardRequestId) return;
 
   if (dataResponse.status === 200) {
     state.data = dataResponse.body.data.entries;
@@ -926,7 +1208,7 @@ function fillTable(): void {
   const tableElement = $(".page.pageLeaderboards table");
   table.empty();
 
-  if (state.friendsOnly) {
+  if (!isContestBoard() && state.friendsOnly) {
     table.parent().addClass("friendsOnly");
   } else {
     table.parent().removeClass("friendsOnly");
@@ -937,29 +1219,39 @@ function fillTable(): void {
   updateRankSortHeaders();
 
   $(".page.pageLeaderboards table thead").addClass("hidden");
-  if (state.type === "allTime" || state.type === "daily") {
+  if (isContestBoard() || state.type === "allTime" || state.type === "daily") {
     tableElement.addClass("mobileStatsInModal");
     tableElement.removeClass("weeklyMobileStatsInModal");
     $(".page.pageLeaderboards table thead.allTimeAndDaily").removeClass(
       "hidden",
     );
-  } else if (state.type === "weekly") {
+  } else if (state.type === "weekly" || state.type === "allTimeXp") {
     tableElement.addClass("mobileStatsInModal weeklyMobileStatsInModal");
+    $(".page.pageLeaderboards table thead.weekly .xpLabel").text(getXpLabel());
     $(".page.pageLeaderboards table thead.weekly").removeClass("hidden");
   }
 
   if (state.data === null || state.data.length === 0) {
-    table.append(`<tr><td colspan="99" class="empty">No data</td></tr>`);
+    const message =
+      isContestBoard() && publicContests.length === 0
+        ? `No public ${contestLabel()} leaderboards`
+        : "No data";
+    table.append(`<tr><td colspan="99" class="empty">${message}</td></tr>`);
     $(".page.pageLeaderboards table").removeClass("hidden");
     return;
   }
 
-  if (state.type === "allTime" || state.type === "daily") {
+  if (isContestBoard()) {
+    for (const entry of state.data as LeaderboardEntry[]) {
+      const me = getAuthenticatedUser()?.uid === entry.uid;
+      table.append(buildTableRow(entry, me));
+    }
+  } else if (state.type === "allTime" || state.type === "daily") {
     for (const entry of state.data) {
       const me = getAuthenticatedUser()?.uid === entry.uid;
       table.append(buildTableRow(entry, me));
     }
-  } else if (state.type === "weekly") {
+  } else if (state.type === "weekly" || state.type === "allTimeXp") {
     for (const entry of state.data) {
       const me = getAuthenticatedUser()?.uid === entry.uid;
       table.append(buildWeeklyTableRow(entry, me));
@@ -971,16 +1263,18 @@ function fillTable(): void {
 
 function getLbMemoryDifference(): number | null {
   if (state.type !== "allTime") return null;
+  // rank memory is only stored for the time leaderboards
+  if (state.mode !== "time") return null;
   if (state.userData === null) return null;
 
   const memory =
-    DB.getSnapshot()?.lbMemory?.["time"]?.[state.mode2]?.["english"] ?? 0;
+    DB.getSnapshot()?.lbMemory?.["time"]?.[state.mode2]?.[state.language] ?? 0;
 
   const rank = state.userData.rank;
   const diff = memory - rank;
 
   if (diff !== 0) {
-    void DB.updateLbMemory("time", state.mode2, "english", rank, true);
+    void DB.updateLbMemory("time", state.mode2, state.language, rank, true);
   }
 
   return diff;
@@ -1104,7 +1398,10 @@ function fillUser(): void {
     };
 
     const html = `
-          <div class="rank">${formatRank(rank)}</div>
+          <div class="rank">
+            <div class="title">global rank</div>
+            <div class="value">${formatRank(rank)}</div>
+          </div>
         <div class="stat">
           <div class="title">region rank</div>
           <div class="value">${formatRank(userData.regionRank)}</div>
@@ -1156,7 +1453,7 @@ function fillUser(): void {
         `;
 
     $(".page.pageLeaderboards .bigUser").html(html);
-  } else if (state.type === "weekly") {
+  } else if (state.type === "weekly" || state.type === "allTimeXp") {
     if (!state.userData || !state.count) {
       $(".page.pageLeaderboards .bigUser").addClass("hidden");
       return;
@@ -1206,7 +1503,10 @@ function fillUser(): void {
     };
 
     const html = `
-          <div class="rank">${formatRank(rank)}</div>
+          <div class="rank">
+            <div class="title">global rank</div>
+            <div class="value">${formatRank(rank)}</div>
+          </div>
         <div class="stat ">
           <div class="title">region rank</div>
           <div class="value">${formatRank(userData.regionRank)}</div>
@@ -1220,7 +1520,7 @@ function fillUser(): void {
           <div class="bottom">${diffText}</div>
         </div>
         <div class="stat wide">
-          <div class="title">xp gained</div>
+          <div class="title">${getXpLabel()}</div>
           <div class="value">${formatted.xp}</div>
         </div>
         <div class="stat wide">
@@ -1262,6 +1562,7 @@ function fillUser(): void {
 }
 
 function updateContent(): void {
+  $(".page.pageLeaderboards .contestEmpty").addClass("hidden");
   $(".page.pageLeaderboards .loading").addClass("hidden");
   $(".page.pageLeaderboards .updating").addClass("invisible");
   $(".page.pageLeaderboards .error").addClass("hidden");
@@ -1270,6 +1571,9 @@ function updateContent(): void {
     $(".page.pageLeaderboards .error").removeClass("hidden");
     $(".page.pageLeaderboards .error p").text(state.error);
     $(".page.pageLeaderboards .tableToolbar").addClass("hidden");
+    if (isContestBoard()) {
+      $(".page.pageLeaderboards .bigUser").addClass("hidden");
+    }
     enableButtons();
     return;
   }
@@ -1297,15 +1601,29 @@ function updateContent(): void {
   }
 
   if (state.data === null) {
-    Notifications.add("Data is null");
     return;
   }
 
   $(".page.pageLeaderboards .titleAndButtons").removeClass("hidden");
   $(".page.pageLeaderboards .tableToolbar").removeClass("hidden");
+  if (isContestBoard()) {
+    $(".page.pageLeaderboards .bigUser").addClass("hidden");
+    $(".page.pageLeaderboards .tableAndUser > .divider").removeClass("hidden");
+  }
   updateJumpButtons();
   updateTimerVisibility();
   fillTable();
+
+  const noPublicContests =
+    isContestBoard() && publicContestsLoaded && publicContests.length === 0;
+  $(".page.pageLeaderboards .contestEmpty")
+    .text(`No public ${contestLabel()} leaderboards`)
+    .toggleClass("hidden", !noPublicContests);
+  if (noPublicContests) {
+    $(".page.pageLeaderboards table").addClass("hidden");
+    $(".page.pageLeaderboards .tableToolbar").addClass("hidden");
+    $(".page.pageLeaderboards .titleAndButtons").addClass("hidden");
+  }
 
   for (const element of document.querySelectorAll(
     ".page.pageLeaderboards .wide.speedUnit, .page.pageLeaderboards .narrow.speedUnit span",
@@ -1322,16 +1640,37 @@ function updateContent(): void {
 }
 
 function updateSideButtons(): void {
+  const contestBoard = isContestBoard();
+  $(".page.pageLeaderboards .buttonGroup.typeButtons").toggleClass(
+    "hidden",
+    contestBoard,
+  );
+  if (contestBoard) {
+    $(".page.pageLeaderboards .buttonGroup.friendsOnlyButtons").addClass(
+      "hidden",
+    );
+    $(".page.pageLeaderboards .buttonGroup.modeButtons").addClass("hidden");
+    $(".page.pageLeaderboards .buttonGroup.languageButtons").addClass("hidden");
+  } else {
+    updateFriendsButtons();
+    updateModeButtons();
+    updateLanguageButtons();
+  }
   updateTypeButtons();
-  updateFriendsButtons();
-  updateModeButtons();
-  updateLanguageButtons();
+  updateContestButtons();
+  updateSourceToggle();
 }
 
 function updateTypeButtons(): void {
   const el = $(".page.pageLeaderboards .buttonGroup.typeButtons");
   el.find("button").removeClass("active");
-  el.find(`button[data-type=${state.type}]`).addClass("active");
+  if (state.type === "allTime") {
+    el.find(
+      `button[data-type=allTime][data-language=${state.language}]`,
+    ).addClass("active");
+  } else {
+    el.find(`button[data-type=${state.type}]`).addClass("active");
+  }
 }
 
 function updateFriendsButtons(): void {
@@ -1450,11 +1789,18 @@ function updateTimerElement(): void {
 }
 
 function updateTimerVisibility(): void {
+  if (isContestBoard()) {
+    $(".page.pageLeaderboards .titleAndButtons .timer").addClass("invisible");
+    return;
+  }
+
   let visible = true;
 
   if (
     (state.type === "daily" && state.yesterday) ||
-    (state.type === "weekly" && state.lastWeek)
+    (state.type === "weekly" && state.lastWeek) ||
+    // it is near live, there is no update cycle to count down to
+    state.type === "allTimeXp"
   ) {
     visible = false;
   }
@@ -1531,7 +1877,7 @@ async function updateValidDailyLeaderboards(): Promise<void> {
 }
 
 function checkIfLeaderboardIsValid(): void {
-  if (state.type === "weekly") return;
+  if (state.type === "weekly" || state.type === "allTimeXp") return;
 
   const validLeaderboard = validLeaderboards[state.type];
 
@@ -1704,7 +2050,11 @@ function updateGetParameters(): void {
 
   params.type = state.type;
   if (state.type === "allTime") {
+    params.mode = state.mode;
     params.mode2 = state.mode2;
+    if (state.language !== "english") {
+      params.language = state.language;
+    }
   } else if (state.type === "daily") {
     params.mode = state.mode;
     params.language = state.language;
@@ -1719,6 +2069,13 @@ function updateGetParameters(): void {
   }
 
   params.page = state.page + 1;
+
+  if (isContestBoard()) {
+    params.board = state.board;
+    if (state.contestId !== null) {
+      params.contestId = state.contestId;
+    }
+  }
 
   if (state.friendsOnly) {
     params.friendsOnly = true;
@@ -1737,9 +2094,18 @@ function updateGetParameters(): void {
 
   selectorLS.set({
     type: state.type,
-    mode: state.type !== "weekly" ? state.mode : undefined,
-    mode2: state.type !== "weekly" ? state.mode2 : undefined,
-    language: state.type === "daily" ? state.language : undefined,
+    mode:
+      state.type === "allTime" || state.type === "daily"
+        ? state.mode
+        : undefined,
+    mode2:
+      state.type === "allTime" || state.type === "daily"
+        ? state.mode2
+        : undefined,
+    language:
+      state.type === "allTime" || state.type === "daily"
+        ? state.language
+        : undefined,
     yesterday: state.type === "daily" && state.yesterday ? true : undefined,
     lastWeek: state.type === "weekly" && state.lastWeek ? true : undefined,
     friendsOnly: state.friendsOnly || undefined,
@@ -1759,11 +2125,15 @@ function updateGetParameters(): void {
 function readGetParameters(params?: UrlParameter): void {
   if (params === undefined) {
     Object.assign(state, selectorLS.get());
+    state.board = "practice";
     state.rankSortBy = state.rankSortBy ?? "global";
     state.rankSortDirection = state.rankSortDirection ?? "asc";
     syncRankScopeFromFilters();
     return;
   }
+
+  state.board = params.board ?? "practice";
+  state.contestId = params.contestId ?? null;
 
   if (params.type !== undefined) {
     state.type = params.type;
@@ -1777,9 +2147,14 @@ function readGetParameters(params?: UrlParameter): void {
   syncRankScopeFromFilters();
 
   if (state.type === "allTime") {
+    // mode isn't in older urls, those are always time leaderboards
+    state.mode = (params.mode ?? "time") as AllTimeState["mode"];
     if (params.mode2 !== undefined) {
       state.mode2 = params.mode2 as AllTimeState["mode2"];
     }
+    state.language = isAllTimeLanguage(params.language)
+      ? params.language
+      : "english";
   } else if (state.type === "daily") {
     if (params.language !== undefined) {
       state.language = params.language;
@@ -1852,18 +2227,76 @@ $(".page.pageLeaderboards .jumpButtons button").on("click", function () {
   }
 });
 
+$(".page.pageLeaderboards .tableToolbar").on("click", ".lbClearFilters", () => {
+  setLeaderboardFilterValues({ regionFilter: "", sectionFilter: "" });
+  handleFilterChange({ regionFilter: "", sectionFilter: "" });
+});
+
 $(".page.pageLeaderboards .bigtitle button").on("click", function () {
   const action = $(this).data("action") as string;
   handleYesterdayLastWeekButton(action);
 });
 
+$(".page.pageLeaderboards .leaderboardSourceToggle").on(
+  "click",
+  "button",
+  function () {
+    const parsed = LeaderboardBoardSchema.safeParse($(this).attr("data-board"));
+    if (!parsed.success || state.board === parsed.data) return;
+    const board = parsed.data;
+
+    state.board = board;
+    state.contestId = null;
+    resetPublicContests();
+    state.page = 0;
+    state.data = null;
+    state.userData = null;
+    state.error = undefined;
+    state.loading = true;
+    if (board === "practice") {
+      checkIfLeaderboardIsValid();
+    }
+    updateTitle();
+    updateSideButtons();
+    updateGetParameters();
+    void requestData();
+  },
+);
+
+$(".page.pageLeaderboards .buttonGroup.contestButtons").on(
+  "click",
+  "button",
+  function () {
+    if (!isContestBoard()) return;
+    const contestId = $(this).attr("data-contest-id");
+    if (contestId === undefined || state.contestId === contestId) return;
+    state.contestId = contestId;
+    state.page = 0;
+    state.data = null;
+    state.loading = true;
+    updateTitle();
+    updateSideButtons();
+    updateGetParameters();
+    void requestData();
+  },
+);
+
 $(".page.pageLeaderboards .buttonGroup.typeButtons").on(
   "click",
   "button",
   function () {
-    const type = $(this).data("type") as "allTime" | "weekly" | "daily";
-    if (state.type === type) return;
+    const type = $(this).data("type") as LeaderboardType;
+    const language = $(this).attr("data-language");
+    if (
+      state.type === type &&
+      (state.type !== "allTime" || state.language === language)
+    ) {
+      return;
+    }
     state.type = type;
+    if (state.type === "allTime") {
+      state.language = isAllTimeLanguage(language) ? language : "english";
+    }
     if (state.type === "daily") {
       state.language = "english";
       state.yesterday = false;
@@ -1964,6 +2397,7 @@ export const page = new PageWithUrlParams({
     Skeleton.remove("pageLeaderboards");
     destroyLeaderboardFilterDropdowns();
     stopTimer();
+    resetPublicContests();
   },
   beforeShow: async (options): Promise<void> => {
     await ServerConfiguration.configurationPromise;
@@ -1977,6 +2411,7 @@ export const page = new PageWithUrlParams({
       regionFilter: state.regionFilter,
       sectionFilter: state.sectionFilter,
     });
+    updateClearFiltersButton();
     updateRankSortHeaders();
     startTimer();
     updateTitle();
@@ -1987,6 +2422,7 @@ export const page = new PageWithUrlParams({
   },
   afterShow: async (): Promise<void> => {
     // updateSideButtons();
+    void ReviewNotice.updateNotice($("#pageLeaderboards .reviewNotice"));
   },
 });
 

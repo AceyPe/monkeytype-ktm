@@ -23,6 +23,32 @@ export default s.router(usersContract, {
   get: {
     handler: async (r) => callController(UserController.getUser)(r),
   },
+  getAdminStatus: {
+    handler: async (r) => callController(UserController.getAdminStatus)(r),
+  },
+  getAsAdmin: {
+    handler: async (r) => callController(UserController.getUserAsAdmin)(r),
+  },
+  listUsers: {
+    handler: async (r) => callController(UserController.listUsers)(r),
+  },
+  listUsersPage: {
+    handler: async (r) => callController(UserController.listUsersPage)(r),
+  },
+  setAdmin: {
+    handler: async (r) => callController(UserController.setUserAdmin)(r),
+  },
+  removeAdmin: {
+    handler: async (r) => callController(UserController.removeUserAdmin)(r),
+  },
+  setMiniContestCreator: {
+    handler: async (r) =>
+      callController(UserController.setUserMiniContestCreator)(r),
+  },
+  removeMiniContestCreator: {
+    handler: async (r) =>
+      callController(UserController.removeUserMiniContestCreator)(r),
+  },
   create: {
     handler: async (r) => callController(UserController.createNewUser)(r),
   },
@@ -151,6 +177,9 @@ export default s.router(usersContract, {
   },
   getStreak: {
     handler: async (r) => callController(UserController.getStreak)(r),
+  },
+  getReviewStatus: {
+    handler: async (r) => callController(UserController.getReviewStatus)(r),
   },
   getFriends: {
     handler: async (r) => callController(UserController.getFriends)(r),

@@ -1,4 +1,5 @@
 import { canFunboxGetPb, checkAndUpdatePb, LbPersonalBests } from "../utils/pb";
+import type { DBUserAnticheat } from "../anticheat/types";
 import * as db from "../init/db";
 import MonkeyError from "../utils/error";
 import {
@@ -7,6 +8,7 @@ import {
   Long,
   type UpdateFilter,
   type Filter,
+  type Document,
 } from "mongodb";
 import { flattenObjectDeep, isPlainObject, WithObjectId } from "../utils/misc";
 import { getCachedConfiguration } from "../init/configuration";
@@ -26,11 +28,19 @@ import {
   User,
   CountByYearAndDay,
   Friend,
+  ADMIN_ROLE,
+  MINI_CONTEST_CREATOR_ROLE,
+  AdminUserListItem,
 } from "@monkeytype/schemas/users";
 import { Mode, Mode2, PersonalBest } from "@monkeytype/schemas/shared";
 import { addImportantLog } from "./logs";
 import { Result as ResultType } from "@monkeytype/schemas/results";
 import { Configuration } from "@monkeytype/schemas/configuration";
+import {
+  getAdminDisplayEmail,
+  isStoredUserEmail,
+  looksLikeIeeeMemberId,
+} from "../utils/user-email";
 import { isToday, isYesterday } from "@monkeytype/util/date-and-time";
 import GeorgeQueue from "../queues/george-queue";
 import { aggregateWithAcceptedConnections } from "./connections";
@@ -62,6 +72,7 @@ export type DBUser = Omit<
   testActivity?: CountByYearAndDay;
   suspicious?: boolean;
   note?: string;
+  anticheat?: DBUserAnticheat;
 };
 
 const SECONDS_PER_HOUR = 3600;
@@ -243,8 +254,428 @@ export async function updateEmail(
   return true;
 }
 
+export async function setAdminRoleByEmail(email: string): Promise<boolean> {
+  const result = await getUsersCollection().updateOne(
+    { email: { $regex: `^${escapeRegex(email)}$`, $options: "i" } },
+    { $set: { role: ADMIN_ROLE } },
+  );
+
+  return result.matchedCount > 0;
+}
+
+export async function setAdminRoleByUid(uid: string): Promise<boolean> {
+  const result = await getUsersCollection().updateOne(
+    { uid },
+    { $set: { role: ADMIN_ROLE } },
+  );
+
+  return result.matchedCount > 0;
+}
+
+export async function removeAdminRoleByUid(uid: string): Promise<boolean> {
+  const result = await getUsersCollection().updateOne(
+    { uid },
+    { $unset: { role: "" } },
+  );
+
+  return result.matchedCount > 0;
+}
+
+/** Admins keep their role, they already have access to mini-contests. */
+export async function setMiniContestCreatorRoleByUid(
+  uid: string,
+): Promise<"updated" | "notFound" | "isAdmin"> {
+  const user = await getUsersCollection().findOne(
+    { uid },
+    { projection: { role: 1 } },
+  );
+  if (user === null) return "notFound";
+  if (user.role === ADMIN_ROLE) return "isAdmin";
+  await getUsersCollection().updateOne(
+    { uid },
+    { $set: { role: MINI_CONTEST_CREATOR_ROLE } },
+  );
+  return "updated";
+}
+
+/** Only takes the creator role away, an admin stays an admin. */
+export async function removeMiniContestCreatorRoleByUid(
+  uid: string,
+): Promise<boolean> {
+  const result = await getUsersCollection().updateOne(
+    { uid, role: MINI_CONTEST_CREATOR_ROLE },
+    { $unset: { role: "" } },
+  );
+  if (result.matchedCount > 0) return true;
+  return (await getUsersCollection().countDocuments({ uid })) > 0;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export async function getUserByEmail(
+  email: string,
+): Promise<Pick<DBUser, "uid" | "email" | "role"> | null> {
+  return await getUsersCollection().findOne(
+    { email: { $regex: `^${escapeRegex(email)}$`, $options: "i" } },
+    { projection: { uid: 1, email: 1, role: 1 } },
+  );
+}
+
+function getDisplayNameFromParts(
+  firstName?: string,
+  lastName?: string,
+): string {
+  return [firstName, lastName]
+    .filter((part): part is string => typeof part === "string" && part !== "")
+    .map((part) => part.trim())
+    .join(" ")
+    .trim();
+}
+
+function getAdminUserDisplayName(user: {
+  uid: string;
+  name: string;
+  firstName?: string;
+  lastName?: string;
+}): string {
+  const fullName = getDisplayNameFromParts(user.firstName, user.lastName);
+  if (fullName !== "") return fullName;
+
+  const name = user.name.trim();
+  if (name === "" || looksLikeIeeeMemberId(name) || name === user.uid.trim()) {
+    return "";
+  }
+
+  return name;
+}
+
+const ADMIN_USER_LIST_PROJECTION = {
+  uid: 1,
+  name: 1,
+  email: 1,
+  role: 1,
+  firstName: 1,
+  lastName: 1,
+  geocode: 1,
+  grade: 1,
+  status: 1,
+} as const;
+
+type AdminUserListSource = Pick<
+  DBUser,
+  | "uid"
+  | "name"
+  | "email"
+  | "role"
+  | "firstName"
+  | "lastName"
+  | "geocode"
+  | "grade"
+  | "status"
+>;
+
+function toAdminUserListItem(
+  user: AdminUserListSource,
+  legacyAdminUids: ReadonlySet<string>,
+): AdminUserListItem {
+  return {
+    uid: user.uid,
+    displayName: getAdminUserDisplayName(user),
+    email: getAdminDisplayEmail(user),
+    geocode: user.geocode,
+    grade: user.grade,
+    status: user.status,
+    isAdmin: user.role === ADMIN_ROLE || legacyAdminUids.has(user.uid),
+    isMiniContestCreator:
+      user.role === MINI_CONTEST_CREATOR_ROLE && !legacyAdminUids.has(user.uid),
+  };
+}
+
+export async function getAllUsersForAdmin(
+  legacyAdminUids: ReadonlySet<string>,
+): Promise<AdminUserListItem[]> {
+  const users = await getUsersCollection()
+    .find({}, { projection: ADMIN_USER_LIST_PROJECTION })
+    .sort({ lastName: 1, firstName: 1, name: 1 })
+    .toArray();
+
+  return users.map((user) => toAdminUserListItem(user, legacyAdminUids));
+}
+
+/** Filter value meaning "users with no status set". */
+export const ADMIN_USERS_NO_STATUS_FILTER = "none";
+
+export type AdminUsersPageOptions = {
+  page: number;
+  pageSize: number;
+  /** Admins and mini-contest creators only, admins sorted first. */
+  adminsOnly?: boolean;
+  /** "1".."10"; matched against the first digit of the geocode (0 = region 10). */
+  regionFilter?: string;
+  sectionFilter?: string;
+  /** Status code (e.g. "AC") or ADMIN_USERS_NO_STATUS_FILTER. */
+  statusFilter?: string;
+  /** Free text; every word must match the name, first/last name, email or uid. */
+  search?: string;
+};
+
+const ADMIN_USERS_SEARCH_FIELDS = [
+  "name",
+  "firstName",
+  "lastName",
+  "email",
+  "uid",
+] as const;
+
+function exactCaseInsensitive(value: string): {
+  $regex: string;
+  $options: string;
+} {
+  return { $regex: `^\\s*${escapeRegex(value.trim())}\\s*$`, $options: "i" };
+}
+
+function buildAdminUsersFilter(
+  options: AdminUsersPageOptions,
+  legacyAdminUidList: string[],
+): Filter<DBUser> {
+  const conditions: Filter<DBUser>[] = [];
+
+  if (options.adminsOnly === true) {
+    conditions.push({
+      $or: [
+        { role: { $in: [ADMIN_ROLE, MINI_CONTEST_CREATOR_ROLE] } },
+        { uid: { $in: legacyAdminUidList } },
+      ],
+    });
+  }
+
+  const section = options.sectionFilter?.trim() ?? "";
+  if (section !== "") {
+    conditions.push({ geocode: exactCaseInsensitive(section) });
+  } else if (options.regionFilter !== undefined) {
+    const digit = options.regionFilter === "10" ? "0" : options.regionFilter;
+    conditions.push({ geocode: { $regex: `^[^0-9]*${escapeRegex(digit)}` } });
+  }
+
+  const status = options.statusFilter?.trim() ?? "";
+  if (status === ADMIN_USERS_NO_STATUS_FILTER) {
+    conditions.push({
+      $or: [
+        { status: { $exists: false } },
+        { status: null as unknown as string },
+        { status: { $regex: "^\\s*$" } },
+      ],
+    });
+  } else if (status !== "") {
+    conditions.push({ status: exactCaseInsensitive(status) });
+  }
+
+  // "fares jeb" finds Fares Jebril: each word may match a different field
+  const searchWords = (options.search?.trim() ?? "")
+    .split(/\s+/)
+    .filter((word) => word !== "")
+    .slice(0, 5);
+  for (const word of searchWords) {
+    const pattern = { $regex: escapeRegex(word), $options: "i" };
+    conditions.push({
+      $or: ADMIN_USERS_SEARCH_FIELDS.map(
+        (field) => ({ [field]: pattern }) as Filter<DBUser>,
+      ),
+    });
+  }
+
+  return conditions.length === 0 ? {} : { $and: conditions };
+}
+
+export async function getUsersPageForAdmin(
+  legacyAdminUids: ReadonlySet<string>,
+  options: AdminUsersPageOptions,
+): Promise<{ users: AdminUserListItem[]; count: number }> {
+  const legacyAdminUidList = [...legacyAdminUids];
+  const filter = buildAdminUsersFilter(options, legacyAdminUidList);
+  const collection = getUsersCollection();
+
+  const sort: Record<string, 1 | -1> = { lastName: 1, firstName: 1, name: 1 };
+  const pipeline: Document[] = [{ $match: filter }];
+  if (options.adminsOnly === true) {
+    pipeline.push({
+      $addFields: {
+        adminRank: {
+          $cond: [
+            {
+              $or: [
+                { $eq: ["$role", ADMIN_ROLE] },
+                { $in: ["$uid", legacyAdminUidList] },
+              ],
+            },
+            0,
+            1,
+          ],
+        },
+      },
+    });
+  }
+  pipeline.push(
+    {
+      $sort: options.adminsOnly === true ? { adminRank: 1, ...sort } : sort,
+    },
+    { $skip: options.page * options.pageSize },
+    { $limit: options.pageSize },
+    { $project: ADMIN_USER_LIST_PROJECTION },
+  );
+
+  const [count, users] = await Promise.all([
+    collection.countDocuments(filter),
+    collection.aggregate<AdminUserListSource>(pipeline).toArray(),
+  ]);
+
+  return {
+    users: users.map((user) => toAdminUserListItem(user, legacyAdminUids)),
+    count,
+  };
+}
+
+/** Admin-facing profile data for the given users, keyed by uid. */
+export async function getUsersForAdminByUids(uids: string[]): Promise<
+  Map<
+    string,
+    {
+      displayName: string;
+      email?: string;
+      geocode?: string;
+      grade?: string;
+      status?: string;
+    }
+  >
+> {
+  if (uids.length === 0) return new Map();
+  const users = await getUsersCollection()
+    .find(
+      { uid: { $in: uids } },
+      {
+        projection: {
+          uid: 1,
+          name: 1,
+          email: 1,
+          firstName: 1,
+          lastName: 1,
+          geocode: 1,
+          grade: 1,
+          status: 1,
+        },
+      },
+    )
+    .toArray();
+
+  return new Map(
+    users.map((user) => [
+      user.uid,
+      {
+        displayName: getAdminUserDisplayName(user),
+        email: getAdminDisplayEmail(user),
+        geocode: user.geocode,
+        grade: user.grade,
+        status: user.status,
+      },
+    ]),
+  );
+}
+
+export async function getBadgeHolders(
+  badgeId: number,
+): Promise<{ uid: string; displayName: string; email?: string }[]> {
+  const users = await getUsersCollection()
+    .find(
+      { "inventory.badges.id": badgeId },
+      {
+        projection: { uid: 1, name: 1, email: 1, firstName: 1, lastName: 1 },
+      },
+    )
+    .sort({ lastName: 1, firstName: 1, name: 1 })
+    .toArray();
+
+  return users.map((user) => ({
+    uid: user.uid,
+    displayName: getAdminUserDisplayName(user),
+    email: getAdminDisplayEmail(user),
+  }));
+}
+
+/**
+ * Adds a badge to a user. It becomes their shown badge when they have not
+ * picked one, otherwise it would not appear on leaderboards.
+ * Returns false when the user already has it.
+ */
+export async function grantBadge(
+  uid: string,
+  badgeId: number,
+): Promise<boolean> {
+  const user = await getUsersCollection().findOne(
+    { uid },
+    { projection: { inventory: 1 } },
+  );
+  if (user === null) {
+    throw new MonkeyError(404, "User not found");
+  }
+
+  const badges = Array.isArray(user.inventory?.badges)
+    ? user.inventory.badges
+    : [];
+  if (badges.some((it) => it.id === badgeId)) return false;
+
+  const badge: Badge = { id: badgeId };
+  if (!badges.some((it) => it.selected === true)) {
+    badge.selected = true;
+  }
+
+  const newBadges = [...badges, badge];
+  // a null inventory cannot get a nested field set
+  const $set = isPlainObject(user.inventory)
+    ? { "inventory.badges": newBadges }
+    : { inventory: { badges: newBadges } };
+
+  // the filter makes a concurrent grant of the same badge a no-op
+  const result = await getUsersCollection().updateOne(
+    { uid, "inventory.badges.id": { $ne: badgeId } },
+    { $set },
+  );
+  return result.modifiedCount > 0;
+}
+
+/** Returns false when the user did not have the badge. */
+export async function revokeBadge(
+  uid: string,
+  badgeId: number,
+): Promise<boolean> {
+  const result = await getUsersCollection().updateOne(
+    { uid },
+    { $pull: { "inventory.badges": { id: badgeId } } },
+  );
+  if (result.matchedCount === 0) {
+    throw new MonkeyError(404, "User not found");
+  }
+  return result.modifiedCount > 0;
+}
+
+/** Takes a deleted badge away from everyone. */
+export async function removeBadgeFromAllUsers(badgeId: number): Promise<void> {
+  await getUsersCollection().updateMany(
+    { "inventory.badges.id": badgeId },
+    { $pull: { "inventory.badges": { id: badgeId } } },
+  );
+}
+
+/** The badge a user chose to show next to their name, if any. */
+export function getSelectedBadgeId(
+  user: Pick<DBUser, "inventory">,
+): number | undefined {
+  return user.inventory?.badges?.find((badge) => badge.selected === true)?.id;
+}
+
 type SamlUserFields = {
-  email: string;
+  email?: string;
   geocode?: string;
   status?: string;
   ssoid?: string;
@@ -268,9 +699,11 @@ export async function updateSamlUserFields(
       | "lastName"
       | "grade"
     >
-  > = {
-    email: fields.email,
-  };
+  > = {};
+
+  if (fields.email !== undefined && isStoredUserEmail(fields.email)) {
+    setFields.email = fields.email.toLowerCase();
+  }
 
   if (fields.geocode !== undefined) setFields.geocode = fields.geocode;
   if (fields.status !== undefined) setFields.status = fields.status;

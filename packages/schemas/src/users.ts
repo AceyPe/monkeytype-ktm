@@ -73,6 +73,15 @@ export const UserStreakSchema = z
   .strict();
 export type UserStreak = z.infer<typeof UserStreakSchema>;
 
+export const ADMIN_ROLE = 1 as const;
+/** Full access to the mini-contests tab of the admin dashboard, nothing else. */
+export const MINI_CONTEST_CREATOR_ROLE = 2 as const;
+export const UserRoleSchema = z.union([
+  z.literal(ADMIN_ROLE),
+  z.literal(MINI_CONTEST_CREATOR_ROLE),
+]);
+export type UserRole = z.infer<typeof UserRoleSchema>;
+
 export const UserTagSchema = z
   .object({
     _id: IdSchema,
@@ -270,6 +279,20 @@ export const UserNameSchema = doesNotContainProfanity(
     ),
 );
 
+export const AdminUserListItemSchema = z
+  .object({
+    uid: z.string(),
+    displayName: z.string(),
+    email: z.string().optional(),
+    geocode: z.string().optional(),
+    grade: z.string().optional(),
+    status: z.string().optional(),
+    isAdmin: z.boolean(),
+    isMiniContestCreator: z.boolean(),
+  })
+  .strict();
+export type AdminUserListItem = z.infer<typeof AdminUserListItemSchema>;
+
 export const UserSchema = z.object({
   name: UserNameSchema,
   email: UserEmailSchema,
@@ -310,6 +333,7 @@ export const UserSchema = z.object({
   verified: z.boolean().optional(),
   needsToChangeName: z.boolean().optional(),
   quoteMod: QuoteModSchema.optional(),
+  role: UserRoleSchema.optional(),
   resultFilterPresets: z.array(ResultFiltersSchema).optional(),
   testActivity: TestActivitySchema.optional(),
 });

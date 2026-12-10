@@ -1,5 +1,6 @@
 import { contract } from "@monkeytype/contracts/index";
 import psas from "./psas";
+import batchNotes from "./batch-notes";
 import publicStats from "./public";
 import users from "./users";
 import { join } from "path";
@@ -17,6 +18,14 @@ import { version } from "../../version";
 import leaderboards from "./leaderboards";
 import connections from "./connections";
 import contact from "./contact";
+import faq from "./faq";
+import seo from "./seo";
+import badges from "./badges";
+import contests from "./contests";
+import miniContests from "./mini-contests";
+import analytics from "./analytics";
+import testContent from "./test-content";
+import contestLive from "../../contest/routes";
 import addSwaggerMiddlewares from "./swagger";
 import { MonkeyResponse } from "../../utils/monkey-response";
 import {
@@ -46,6 +55,7 @@ const APP_START_TIME = Date.now();
 
 const API_ROUTE_MAP = {
   "/docs": docs,
+  "/test-content": testContent,
 };
 
 const s = initServer();
@@ -56,6 +66,7 @@ const router = s.router(contract, {
   configs,
   presets,
   psas,
+  batchNotes,
   public: publicStats,
   leaderboards,
   results,
@@ -66,6 +77,12 @@ const router = s.router(contract, {
   webhooks,
   connections,
   contact,
+  contests,
+  miniContests,
+  analytics,
+  faq,
+  seo,
+  badges,
 });
 
 export function addApiRoutes(app: Application): void {
@@ -183,6 +200,8 @@ function applyApiRoutes(app: Application): void {
       next();
     },
   );
+
+  app.use("/api/contest", contestLive);
 
   app.get("/", (_req, res) => {
     res.status(200).json(

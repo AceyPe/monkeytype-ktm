@@ -8,6 +8,7 @@ export type OpenApiTag =
   | "ape-keys"
   | "admin"
   | "psas"
+  | "batch-notes"
   | "public"
   | "leaderboards"
   | "results"
@@ -17,13 +18,20 @@ export type OpenApiTag =
   | "quotes"
   | "webhooks"
   | "connections"
-  | "contact";
+  | "contact"
+  | "contests"
+  | "analytics"
+  | "faq"
+  | "seo"
+  | "badges";
 
 export type PermissionId =
   | "quoteMod"
   | "canReport"
   | "canManageApeKeys"
-  | "admin";
+  | "admin"
+  // admins and mini-contest creators
+  | "miniContestManager";
 
 export type EndpointMetadata = {
   /** Authentication options, by default a bearer token is required. */

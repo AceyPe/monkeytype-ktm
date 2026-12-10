@@ -6,6 +6,8 @@ WORKDIR /app
 COPY ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "turbo.json", "./"]
 COPY packages packages
 COPY backend backend
+COPY frontend/static/languages/english.json frontend/static/languages/english.json
+COPY frontend/static/languages/english_10k.json frontend/static/languages/english_10k.json
 
 #gimme pnpm + build
 RUN npm i -g pnpm && \
@@ -40,9 +42,9 @@ COPY ["docker/backend/entry-point.sh", "./"]
 
 RUN echo "${server_version}" > /app/backend/dist/server.version
 
-#run in prod mode, but don't require anti-cheat, email client or firebase
+#run in prod mode, but don't require email client or firebase
+#(results are checked only when ANTICHEAT_URL and ANTICHEAT_SECRET are set)
 ENV MODE=prod
-ENV BYPASS_ANTICHEAT=true
 ENV BYPASS_EMAILCLIENT=true
 ENV BYPASS_FIREBASE=true
 

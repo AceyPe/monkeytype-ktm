@@ -2,11 +2,77 @@
   .content {
     display: grid;
     gap: 2rem;
-    grid-template-areas: "buttons table";
-    grid-template-columns: 20rem 1fr;
+    grid-template-areas:
+      "toggle toggle"
+      "buttons table";
+    // size the categories menu to its labels (capped) to leave more room
+    // for the table columns
+    grid-template-columns: fit-content(15rem) 1fr;
+
+    .reviewNotice {
+      margin-bottom: 1rem;
+      padding: 0.75rem 1rem;
+      border-radius: var(--roundness);
+      background: var(--sub-alt-color);
+      border-left: 0.25rem solid var(--main-color);
+      color: var(--text-color);
+      font-size: 0.9rem;
+
+      &.hidden {
+        display: none;
+      }
+    }
+
+    .leaderboardSourceToggle {
+      grid-area: toggle;
+      justify-self: center;
+      align-self: start;
+      width: max-content;
+      height: max-content;
+      display: inline-flex;
+      align-items: center;
+      max-width: 100%;
+      gap: 0.35rem;
+      background: var(--sub-alt-color);
+      border-radius: var(--roundness);
+      padding: 0.35rem;
+
+      button {
+        justify-content: center;
+        min-width: 7.5rem;
+        padding: 0.45em 1.25em;
+        background: transparent;
+        color: var(--text-color);
+
+        // the global button hover turns the text bg-colored, which is
+        // invisible on this transparent background
+        &:hover {
+          background: var(--bg-color);
+          color: var(--text-color);
+        }
+
+        &.active {
+          background: var(--main-color);
+          color: var(--bg-color);
+        }
+      }
+
+      .toggleSeparator {
+        color: var(--sub-color);
+        user-select: none;
+      }
+
+      @media only screen and (max-width: 480px) {
+        button {
+          min-width: 0;
+          padding: 0.45em 0.75em;
+        }
+      }
+    }
 
     // grid-template-areas: "table buttons";
     // grid-template-columns: 1fr 15rem;
+    align-content: start;
     height: 100%;
 
     .bigtitle {
@@ -98,11 +164,32 @@
             width: 100%;
           }
         }
+
+        .lbClearFilters {
+          flex: 0 0 auto;
+          min-height: 2.25em;
+          align-items: center;
+          justify-content: center;
+          color: var(--error-color);
+
+          &:hover {
+            color: var(--error-color);
+            opacity: 0.8;
+          }
+        }
       }
 
       & > .title {
         font-size: 1.25rem;
         color: var(--sub-color);
+      }
+
+      .contestEmpty {
+        color: var(--sub-color);
+        text-align: center;
+        padding: 3rem 1rem;
+        background: var(--sub-alt-color);
+        border-radius: var(--roundness);
       }
 
       .narrow {
@@ -150,6 +237,15 @@
 
         .userInfo {
           flex-grow: 1;
+        }
+
+        // same look as the region/section rank stats next to it
+        .rank {
+          text-align: right;
+          .title {
+            font-size: 0.75em;
+            color: var(--sub-color);
+          }
         }
 
         .stat {
@@ -205,10 +301,6 @@
         .globalRank {
           .friendsOnlyIcon {
             display: none;
-          }
-          .rankColLabelFull,
-          .rankColLabelShort {
-            display: inline;
           }
         }
         &.friendsOnly {
@@ -286,6 +378,14 @@
         }
         td:first-child {
           display: none;
+        }
+        td.empty {
+          display: table-cell;
+          width: auto;
+          max-width: none;
+          text-align: center;
+          color: var(--sub-color);
+          padding: 2rem 1rem;
         }
         td:first-child,
         td:nth-child(2),
@@ -492,10 +592,11 @@
       background: var(--sub-alt-color);
       height: max-content;
       border-radius: var(--roundness);
-      padding: 1rem;
+      padding: 0.75rem;
       button {
         justify-content: start;
         padding-left: 0.75em;
+        padding-right: 1em;
       }
       .divider {
         background: var(--bg-color);
@@ -506,6 +607,10 @@
       .buttonGroup {
         display: grid;
         gap: 1em;
+      }
+      .contestButtons .emptyContests {
+        color: var(--sub-color);
+        padding: 0.25rem 0.5rem;
       }
     }
   }
@@ -526,6 +631,12 @@
       max-width: 2.25rem;
       padding-left: 0.25rem;
       padding-right: 0.25rem;
+    }
+
+    td.empty {
+      width: auto;
+      max-width: none;
+      padding: 2rem 1rem;
     }
 
     td.nameCol {

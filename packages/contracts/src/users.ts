@@ -22,6 +22,7 @@ import {
   UserProfileSchema,
   ReportUserReasonSchema,
   UserSchema,
+  AdminUserListItemSchema,
   UserStreakSchema,
   UserTagSchema,
   UserEmailSchema,
@@ -43,6 +44,77 @@ export const GetUserResponseSchema = responseWithData(
   }),
 );
 export type GetUserResponse = z.infer<typeof GetUserResponseSchema>;
+
+export const GetAdminStatusResponseSchema = responseWithData(
+  z.object({
+    isAdmin: z.boolean(),
+    isMiniContestCreator: z.boolean(),
+  }),
+);
+export type GetAdminStatusResponse = z.infer<
+  typeof GetAdminStatusResponseSchema
+>;
+
+export const ListUsersResponseSchema = responseWithData(
+  z.array(AdminUserListItemSchema),
+);
+export type ListUsersResponse = z.infer<typeof ListUsersResponseSchema>;
+
+export const ListUsersPageQuerySchema = z
+  .object({
+    page: z.number().int().safe().nonnegative().default(0),
+    pageSize: z.number().int().safe().positive().max(200).default(50),
+    adminsOnly: z
+      .boolean()
+      .optional()
+      .describe("admins and mini-contest creators only, admins first"),
+    regionFilter: z
+      .enum(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"])
+      .optional(),
+    sectionFilter: z.string().min(1).optional(),
+    statusFilter: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('status code (e.g. "AC"), or "none" for users without one'),
+    search: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe(
+        "matches name, first/last name, email or uid; every word must match",
+      ),
+  })
+  .strict();
+export type ListUsersPageQuery = z.infer<typeof ListUsersPageQuerySchema>;
+
+export const ListUsersPageResponseSchema = responseWithData(
+  z.object({
+    users: z.array(AdminUserListItemSchema),
+    count: z.number().int().nonnegative(),
+    page: z.number().int().nonnegative(),
+    pageSize: z.number().int().positive(),
+  }),
+);
+export type ListUsersPageResponse = z.infer<typeof ListUsersPageResponseSchema>;
+
+export const SetUserAdminRequestSchema = z
+  .object({
+    uid: z.string(),
+  })
+  .strict();
+export type SetUserAdminRequest = z.infer<typeof SetUserAdminRequestSchema>;
+
+export const RemoveUserAdminRequestSchema = z
+  .object({
+    uid: z.string(),
+  })
+  .strict();
+export type RemoveUserAdminRequest = z.infer<
+  typeof RemoveUserAdminRequestSchema
+>;
 
 export const CreateUserRequestSchema = z.object({
   email: UserEmailSchema.optional(),
@@ -334,6 +406,16 @@ export const GetStreakResponseSchema =
   responseWithNullableData(UserStreakSchema);
 export type GetStreakResponse = z.infer<typeof GetStreakResponseSchema>;
 
+export const GetReviewStatusResponseSchema = responseWithData(
+  z.object({
+    /** some of the user's attempts are held off the leaderboards for review */
+    underReview: z.boolean(),
+  }),
+);
+export type GetReviewStatusResponse = z.infer<
+  typeof GetReviewStatusResponseSchema
+>;
+
 export const GetFriendsResponseSchema = responseWithData(z.array(FriendSchema));
 export type GetFriendsResponse = z.infer<typeof GetFriendsResponseSchema>;
 
@@ -380,6 +462,11 @@ export const AcsResponseSchema = responseWithData(
 );
 export type AcsResponse = z.infer<typeof AcsResponseSchema>;
 
+export const AdminUserUidPathSchema = z.object({
+  uid: z.string().min(1).max(128),
+});
+export type AdminUserUidPath = z.infer<typeof AdminUserUidPathSchema>;
+
 const c = initContract();
 
 export const usersContract = c.router(
@@ -394,6 +481,119 @@ export const usersContract = c.router(
       },
       metadata: meta({
         rateLimit: "userGet",
+      }),
+    },
+    getAsAdmin: {
+      summary: "get user data (admin)",
+      description:
+        "Get another user's full account data, as returned to that user by GET /users. Admin only.",
+      method: "GET",
+      path: "/admin/:uid/data",
+      pathParams: AdminUserUidPathSchema,
+      responses: {
+        200: GetUserResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+        requirePermission: "admin",
+      }),
+    },
+    getAdminStatus: {
+      summary: "get admin status",
+      description: "Check whether the current user has admin access.",
+      method: "GET",
+      path: "/adminStatus",
+      responses: {
+        200: GetAdminStatusResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+      }),
+    },
+    listUsers: {
+      summary: "list users",
+      description: "List all users on the platform.",
+      method: "GET",
+      path: "/list",
+      responses: {
+        200: ListUsersResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+        requirePermission: "admin",
+      }),
+    },
+    listUsersPage: {
+      summary: "list users (paginated)",
+      description:
+        "List one page of users on the platform, with optional filters.",
+      method: "GET",
+      path: "/list/page",
+      query: ListUsersPageQuerySchema,
+      responses: {
+        200: ListUsersPageResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+        requirePermission: "admin",
+      }),
+    },
+    setAdmin: {
+      summary: "set user admin",
+      description: "Grant admin access to a user.",
+      method: "POST",
+      path: "/admin/set",
+      body: SetUserAdminRequestSchema.strict(),
+      responses: {
+        200: MonkeyResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+        requirePermission: "admin",
+      }),
+    },
+    removeAdmin: {
+      summary: "remove user admin",
+      description: "Revoke admin access from a user.",
+      method: "POST",
+      path: "/admin/remove",
+      body: RemoveUserAdminRequestSchema.strict(),
+      responses: {
+        200: MonkeyResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+        requirePermission: "admin",
+      }),
+    },
+    setMiniContestCreator: {
+      summary: "set user mini-contest creator",
+      description:
+        "Give a user full access to the mini-contests tab of the admin dashboard.",
+      method: "POST",
+      path: "/mini-contest-creator/set",
+      body: SetUserAdminRequestSchema.strict(),
+      responses: {
+        200: MonkeyResponseSchema,
+        409: MonkeyClientError.describe("User is an admin"),
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+        requirePermission: "admin",
+      }),
+    },
+    removeMiniContestCreator: {
+      summary: "remove user mini-contest creator",
+      description: "Take mini-contest creator access away from a user.",
+      method: "POST",
+      path: "/mini-contest-creator/remove",
+      body: RemoveUserAdminRequestSchema.strict(),
+      responses: {
+        200: MonkeyResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+        requirePermission: "admin",
       }),
     },
     create: {
@@ -983,6 +1183,19 @@ export const usersContract = c.router(
       metadata: meta({
         authenticationOptions: { acceptApeKeys: true },
         rateLimit: "userStreak",
+      }),
+    },
+    getReviewStatus: {
+      summary: "get review status",
+      description:
+        "Whether some of the current user's attempts are held off the leaderboards for review",
+      method: "GET",
+      path: "/reviewStatus",
+      responses: {
+        200: GetReviewStatusResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userReviewStatus",
       }),
     },
     getFriends: {

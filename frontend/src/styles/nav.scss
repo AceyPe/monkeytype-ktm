@@ -512,3 +512,14 @@ header {
     }
   }
 }
+
+// leaderboards are hidden for now; the button only explains why on hover
+header nav .textButton.leaderboardsHidden {
+  cursor: not-allowed;
+  opacity: 0.5;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--sub-color);
+  }
+}

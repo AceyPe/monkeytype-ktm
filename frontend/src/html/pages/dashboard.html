@@ -1,0 +1,681 @@
+<div class="page pageDashboard hidden" id="pageDashboard">
+  <div class="content">
+    <div class="sideButtons">
+      <div class="buttonGroup sectionButtons">
+        <button data-section="contests" class="active">
+          <i class="fas fa-trophy"></i>
+          contests
+        </button>
+        <button data-section="mini-contests">
+          <i class="fas fa-link"></i>
+          mini-contests
+        </button>
+        <button data-section="users">
+          <i class="fas fa-users"></i>
+          users
+        </button>
+        <button data-section="anticheat">
+          <i class="fas fa-user-secret"></i>
+          anticheat
+        </button>
+        <button data-section="analytics">
+          <i class="fas fa-chart-line"></i>
+          analytics
+        </button>
+        <button data-section="faq">
+          <i class="fas fa-question"></i>
+          FAQ
+        </button>
+        <button data-section="announcements">
+          <i class="fas fa-bullhorn"></i>
+          announcements
+        </button>
+        <button data-section="batch-notes">
+          <i class="fas fa-clipboard-list"></i>
+          batch notes
+        </button>
+        <button data-section="badges">
+          <i class="fas fa-award"></i>
+          badges
+        </button>
+        <button data-section="seo">
+          <i class="fas fa-search"></i>
+          SEO
+        </button>
+      </div>
+    </div>
+    <div class="mainContent">
+      <div class="sectionPanel contestsPanel">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">Contests</div>
+          </div>
+          <button type="button" class="createContestButton">
+            <i class="fas fa-plus"></i>
+            create
+          </button>
+        </div>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="contestsList"></div>
+      </div>
+      <div class="sectionPanel miniContestsPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">Mini-contests</div>
+          </div>
+          <button type="button" class="createContestButton">
+            <i class="fas fa-plus"></i>
+            create
+          </button>
+        </div>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="contestsList"></div>
+      </div>
+      <div class="sectionPanel faqPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">FAQ</div>
+          </div>
+          <div class="faqToolbar">
+            <span class="faqUnsaved hidden">unsaved changes</span>
+            <button type="button" class="textButton faqDiscardButton" disabled>
+              <i class="fas fa-undo"></i>
+              discard
+            </button>
+            <button type="button" class="faqSaveButton" disabled>
+              <i class="fas fa-save"></i>
+              save
+            </button>
+          </div>
+        </div>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="faqBody hidden">
+          <p class="faqHint">
+            Shown on the About page in this order. Each line of an answer is a
+            paragraph. Add links as [link text](https://example.com). Changes
+            are only published when you press save.
+          </p>
+          <div class="faqList"></div>
+          <button type="button" class="faqAddButton">
+            <i class="fas fa-plus"></i>
+            add question
+          </button>
+        </div>
+      </div>
+      <div class="sectionPanel anticheatPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">Anticheat</div>
+          </div>
+          <div class="anticheatToolbar">
+            <div class="buttonGroup anticheatViewButtons">
+              <button type="button" data-view="pending" class="active">
+                <i class="fas fa-inbox"></i>
+                to review
+                <span class="pendingCount"></span>
+              </button>
+              <button type="button" data-view="flagged">
+                <i class="fas fa-flag"></i>
+                flagged users
+              </button>
+              <button type="button" data-view="recent">
+                <i class="fas fa-stream"></i>
+                recent evidence
+              </button>
+            </div>
+            <button type="button" class="textButton anticheatRefresh">
+              <i class="fas fa-sync-alt"></i>
+              refresh
+            </button>
+          </div>
+        </div>
+        <div class="anticheatNote">
+          Highlighted measurements are outside the usual human range. It's a
+          rough guide for review: they don't decide flags. Hover one for what it
+          means.
+        </div>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="anticheatBody hidden">
+          <div class="anticheatList"></div>
+          <div class="anticheatDetail hidden"></div>
+        </div>
+      </div>
+      <div class="sectionPanel seoPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">SEO</div>
+          </div>
+          <div class="seoToolbar">
+            <span class="seoUnsaved hidden">unsaved changes</span>
+            <button type="button" class="textButton seoDiscardButton" disabled>
+              <i class="fas fa-undo"></i>
+              discard
+            </button>
+            <button type="button" class="seoSaveButton" disabled>
+              <i class="fas fa-save"></i>
+              save
+            </button>
+          </div>
+        </div>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="seoBody hidden">
+          <p class="seoHint">
+            The browser tab title and the description search engines and link
+            previews show for each page. Aim for titles under 60 characters and
+            descriptions under 160, longer ones get cut off in search results.
+            Changes are only published when you press save.
+          </p>
+          <div class="seoCard seoKeywordsCard">
+            <div class="seoCardHeader">
+              <div class="seoPageName">Keywords</div>
+              <button type="button" class="textButton seoResetKeywords">
+                <i class="fas fa-undo"></i>
+                reset to default
+              </button>
+            </div>
+            <label>
+              <span>shared by every page, separated by commas</span>
+              <textarea
+                class="seoKeywords"
+                maxlength="2000"
+                rows="3"
+              ></textarea>
+            </label>
+          </div>
+          <div class="seoList"></div>
+        </div>
+      </div>
+      <div class="sectionPanel announcementsPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">Announcements</div>
+          </div>
+        </div>
+        <form class="announcementForm">
+          <label>
+            <span>message</span>
+            <textarea
+              class="announcementMessage"
+              maxlength="1000"
+              rows="3"
+              placeholder="Shown to everyone under the bell in the top bar"
+            ></textarea>
+          </label>
+          <div class="announcementOptions">
+            <label>
+              <span>style</span>
+              <select class="announcementLevel">
+                <option value="0">notice</option>
+                <option value="1" selected>highlight</option>
+                <option value="-1">important</option>
+              </select>
+            </label>
+            <label class="checkbox">
+              <input type="checkbox" class="announcementSticky" />
+              <span>sticky (banner can't be dismissed)</span>
+            </label>
+            <button type="submit" class="announcementPublishButton">
+              <i class="fas fa-paper-plane"></i>
+              publish
+            </button>
+          </div>
+        </form>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="announcementsList"></div>
+      </div>
+      <div class="sectionPanel batchNotesPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">Batch notes</div>
+          </div>
+        </div>
+        <form class="batchNoteForm">
+          <div class="batchNoteFormTitle">new batch</div>
+          <div class="batchNoteRow">
+            <label>
+              <span>batch version</span>
+              <input
+                type="text"
+                class="batchNoteVersion"
+                maxlength="50"
+                placeholder="e.g. 1.4.0"
+              />
+            </label>
+            <label>
+              <span>batch name</span>
+              <input
+                type="text"
+                class="batchNoteName"
+                maxlength="200"
+                placeholder="e.g. Marathon warm-up"
+              />
+            </label>
+          </div>
+          <label>
+            <span>new features (optional, one per line)</span>
+            <textarea class="batchNoteFeatures" rows="3"></textarea>
+          </label>
+          <label>
+            <span>bug fixes (optional, one per line)</span>
+            <textarea class="batchNoteFixes" rows="3"></textarea>
+          </label>
+          <label>
+            <span>major updates (optional, one per line)</span>
+            <textarea class="batchNoteMajorUpdates" rows="3"></textarea>
+          </label>
+          <div class="batchNoteButtons">
+            <button type="button" class="batchNoteCancelButton hidden">
+              <i class="fas fa-times"></i>
+              cancel
+            </button>
+            <button type="submit" class="batchNoteSaveButton">
+              <i class="fas fa-paper-plane"></i>
+              <span>publish</span>
+            </button>
+          </div>
+        </form>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="batchNotesList"></div>
+      </div>
+      <div class="sectionPanel badgesPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">Badges</div>
+          </div>
+          <button type="button" class="badgeCreateButton">
+            <i class="fas fa-plus"></i>
+            create
+          </button>
+        </div>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="badgesBody hidden">
+          <div class="badgesList"></div>
+          <div class="badgeDetail hidden">
+            <form class="badgeForm">
+              <div class="badgeDetailHeader">
+                <div class="badgeDetailTitle"></div>
+                <div class="badgePreview"></div>
+              </div>
+              <label>
+                <span>name</span>
+                <input type="text" class="badgeName" maxlength="40" required />
+              </label>
+              <label>
+                <span>description</span>
+                <input
+                  type="text"
+                  class="badgeDescription"
+                  maxlength="200"
+                  required
+                />
+              </label>
+              <div class="badgePicker">
+                <div class="badgePickerHeader">
+                  <span>icon</span>
+                  <input
+                    type="search"
+                    class="badgeIconFilter"
+                    placeholder="filter icons"
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="badgeIconGrid" role="listbox"></div>
+              </div>
+              <div class="badgePicker">
+                <div class="badgePickerHeader"><span>text colour</span></div>
+                <div class="badgeSwatches" data-field="color"></div>
+              </div>
+              <div class="badgePicker">
+                <div class="badgePickerHeader"><span>background</span></div>
+                <div class="badgeSwatches" data-field="background"></div>
+              </div>
+              <label class="checkbox badgeKeepStyleRow hidden">
+                <input type="checkbox" class="badgeKeepStyle" checked />
+                <span>
+                  keep the built-in animated style (it overrides the background)
+                </span>
+              </label>
+              <div class="badgeFormButtons">
+                <button type="button" class="textButton badgeDeleteButton">
+                  <i class="fas fa-trash-alt"></i>
+                  delete
+                </button>
+                <button type="button" class="textButton badgeCancelButton">
+                  cancel
+                </button>
+                <button type="submit" class="badgeSaveButton">
+                  <i class="fas fa-save"></i>
+                  save
+                </button>
+              </div>
+            </form>
+            <div class="badgeHolders hidden">
+              <div class="badgeHoldersTitle"></div>
+              <input
+                type="search"
+                class="badgeUserSearch"
+                placeholder="search users by name, email or id to grant this badge"
+                autocomplete="off"
+              />
+              <div class="badgeSearchResults"></div>
+              <div class="badgeHoldersList"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sectionPanel usersPanel hidden">
+        <div class="sectionHeader">
+          <div class="bigtitle">
+            <div class="text">Users</div>
+          </div>
+        </div>
+        <div class="usersLoading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="usersError hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="usersTableToolbar">
+          <div class="buttonGroup adminsOnlyButtons">
+            <button type="button" class="allUsers active">
+              <i class="fas fa-users"></i>
+              all users
+            </button>
+            <button type="button" class="adminsOnly">
+              <i class="fas fa-shield-alt"></i>
+              admins only
+            </button>
+          </div>
+          <div class="usersFilterGroup usersSearchGroup">
+            <label for="usersSearch">Search</label>
+            <input
+              id="usersSearch"
+              class="usersSearch"
+              type="search"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="100"
+              placeholder="name, email or uid"
+            />
+          </div>
+          <div class="usersFilterGroup">
+            <label for="usersRegionFilter">Region</label>
+            <select id="usersRegionFilter" class="usersRegionFilter">
+              <option value="">All regions</option>
+            </select>
+          </div>
+          <div class="usersFilterGroup">
+            <label for="usersSectionFilter">Section</label>
+            <select id="usersSectionFilter" class="usersSectionFilter">
+              <option value="">All sections</option>
+            </select>
+          </div>
+          <div class="usersFilterGroup">
+            <label for="usersStatusFilter">Status</label>
+            <select id="usersStatusFilter" class="usersStatusFilter">
+              <option value="">All statuses</option>
+            </select>
+          </div>
+        </div>
+        <div class="usersTableCount hidden"></div>
+        <div class="usersList"></div>
+        <div class="usersPagination hidden">
+          <button type="button" class="prevPage" aria-label="previous page">
+            <i class="fas fa-chevron-left"></i>
+          </button>
+          <div class="pageInfo"></div>
+          <button type="button" class="nextPage" aria-label="next page">
+            <i class="fas fa-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+      <div class="sectionPanel analyticsPanel hidden">
+        <div class="analyticsLoading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="analyticsError hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="analyticsBody hidden">
+          <div class="analyticsTop">
+            <div class="bigtitle">
+              <div class="text analyticsWelcome"></div>
+            </div>
+            <select class="analyticsRange" aria-label="Date range">
+              <option value="7daysAgo">Last 7 Days</option>
+              <option value="28daysAgo">Last 28 Days</option>
+              <option value="90daysAgo">Last 90 Days</option>
+              <option value="allTime" selected>All Time</option>
+            </select>
+          </div>
+          <section class="siteStats">
+            <div class="siteStatsHeader">
+              <h2>Typing &amp; Members</h2>
+              <span>All time, from the site's own records</span>
+            </div>
+            <p class="emptyNote siteStatsError hidden">
+              Couldn't load typing and member stats.
+            </p>
+            <div class="kpiGrid siteKpis">
+              <article class="kpiCard">
+                <h2>Total Tests Started</h2>
+                <p data-site-kpi="testsStarted">-</p>
+                <div class="kpiDescription">
+                  Every test started on the site, including ones that were
+                  restarted or not finished.
+                </div>
+              </article>
+              <article class="kpiCard">
+                <h2>Total Words Typed</h2>
+                <p data-site-kpi="wordsTyped">-</p>
+                <div class="kpiDescription">
+                  Words typed in finished tests. A word counts as 5 characters,
+                  the same as in WPM.
+                </div>
+              </article>
+              <article class="kpiCard">
+                <h2>Total Time Typed</h2>
+                <p data-site-kpi="timeTyping">-</p>
+                <div class="kpiDescription">
+                  Time spent typing across all tests, finished or not.
+                </div>
+              </article>
+              <article class="kpiCard">
+                <h2>Average WPM</h2>
+                <p data-site-kpi="averageWpm">-</p>
+                <div class="kpiDescription">
+                  Average speed across all finished tests.
+                </div>
+              </article>
+            </div>
+            <div class="analyticsSplit siteCharts">
+              <section class="analyticsCard pieCard">
+                <h2>IEEE vs Non-IEEE Members</h2>
+                <p class="pieDescription">
+                  From the IEEE account each user signs in with. Members hold a
+                  membership grade, non-members have an IEEE account without a
+                  membership.
+                </p>
+                <p class="emptyNote membershipEmpty hidden">
+                  No data available.
+                </p>
+                <div class="chartWrap membershipChartWrap">
+                  <canvas class="membershipChart"></canvas>
+                </div>
+              </section>
+              <section class="analyticsCard pieCard">
+                <h2>IEEE Members Grades</h2>
+                <p class="pieDescription">
+                  The membership grade of every user who is an IEEE member.
+                </p>
+                <p class="emptyNote gradesEmpty hidden">No data available.</p>
+                <div class="chartWrap gradesChartWrap">
+                  <canvas class="gradesChart"></canvas>
+                </div>
+              </section>
+              <section class="analyticsCard pieCard">
+                <h2>IEEE Members Statuses</h2>
+                <p class="pieDescription">
+                  The membership status IEEE reports for each user, such as
+                  active or in arrears (renewal overdue).
+                </p>
+                <p class="emptyNote statusesEmpty hidden">No data available.</p>
+                <div class="chartWrap statusesChartWrap">
+                  <canvas class="statusesChart"></canvas>
+                </div>
+              </section>
+            </div>
+          </section>
+          <div class="analyticsRealtime">
+            <span class="liveDot" aria-hidden="true"><span></span></span>
+            <span class="liveCount">0</span>
+            <span class="liveLabel">active users</span>
+          </div>
+          <div class="kpiGrid">
+            <article class="kpiCard">
+              <h2>Total Unique Users</h2>
+              <p data-kpi="users">0</p>
+              <div class="kpiDescription">
+                Unique users in the selected range. Someone who visits on
+                several days is counted once.
+              </div>
+            </article>
+            <article class="kpiCard">
+              <h2>Total Page Views</h2>
+              <p data-kpi="pageviews">0</p>
+              <div class="kpiDescription">
+                Every page opened in the selected range, including repeat views
+                of the same page by the same user.
+              </div>
+            </article>
+            <article class="kpiCard">
+              <h2>Engagement Rate</h2>
+              <p data-kpi="engagement">0.0%</p>
+              <div class="kpiDescription">
+                The percentage of visits (sessions) where the visitor actually
+                interacted with the site, rather than leaving straight away. A
+                session counts as engaged if:
+                <ul>
+                  <li>it lasted more than 10 seconds;</li>
+                  <li>it had 2 or more page views;</li>
+                  <li>
+                    it triggered a key event (a conversion, if you've set any
+                    up).
+                  </li>
+                </ul>
+              </div>
+            </article>
+            <article class="kpiCard">
+              <h2>Avg. Session</h2>
+              <p data-kpi="duration">0:00</p>
+            </article>
+          </div>
+          <section class="analyticsCard visitorsCard">
+            <div class="visitorsHeader">
+              <div class="visitorsTitle">
+                Total Visitors Per Day
+                <div class="visitorsDescription">
+                  Users per day on each device. Unique within a day, but someone
+                  who visits on several days is counted on each of those days.
+                </div>
+              </div>
+              <div class="deviceToggles">
+                <button
+                  type="button"
+                  class="deviceToggle active"
+                  data-device="desktop"
+                >
+                  <span>Desktop</span>
+                </button>
+                <button type="button" class="deviceToggle" data-device="mobile">
+                  <span>Mobile</span>
+                </button>
+              </div>
+            </div>
+            <div class="visitorsChartWrap">
+              <canvas class="visitorsChart"></canvas>
+            </div>
+          </section>
+          <div class="landingsHost"></div>
+          <div class="referrersHost"></div>
+          <div class="analyticsSplit">
+            <section class="analyticsCard pieCard">
+              <h2>Traffic Sources</h2>
+              <p class="emptyNote trafficEmpty hidden">No data available.</p>
+              <div class="chartWrap trafficChartWrap">
+                <canvas class="trafficChart"></canvas>
+              </div>
+              <p class="pieNote trafficNote">Showing top traffic channels</p>
+            </section>
+            <section class="analyticsCard pieCard">
+              <h2>New vs. Returning Users</h2>
+              <p class="pieDescription">
+                Google Analytics stores an anonymous ID in a cookie on the
+                visitor's browser. A user is new if their first visit falls in
+                the selected range, and returning if that browser visited
+                before. Someone on a new device or browser, or who cleared their
+                cookies, counts as new.
+              </p>
+              <p class="emptyNote returningEmpty hidden">No data available.</p>
+              <div class="chartWrap returningChartWrap">
+                <canvas class="returningChart"></canvas>
+              </div>
+            </section>
+          </div>
+          <div class="pagesHost"></div>
+          <div class="countriesHost"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

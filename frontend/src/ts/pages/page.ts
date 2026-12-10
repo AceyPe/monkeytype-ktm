@@ -7,6 +7,9 @@ import {
 export type PageName =
   | "loading"
   | "test"
+  | "contest"
+  | "miniContest"
+  | "miniContestUpcoming"
   | "settings"
   | "about"
   | "team"
@@ -17,7 +20,8 @@ export type PageName =
   | "404"
   | "accountSettings"
   | "leaderboards"
-  | "friends";
+  | "friends"
+  | "dashboard";
 
 type Options<T> = {
   params?: Record<string, string>;
@@ -155,7 +159,11 @@ export class PageWithUrlParams<T, U extends UrlParamsSchema> extends Page<T> {
       schema: this.urlSchema,
       data: params,
     });
-    const newUrl = `${window.location.pathname}?${urlParams.toString()}`;
+    const query = urlParams.toString();
+    const newUrl =
+      query === ""
+        ? window.location.pathname
+        : `${window.location.pathname}?${query}`;
     window.history.replaceState({}, "", newUrl);
   }
 

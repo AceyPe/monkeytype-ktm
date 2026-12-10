@@ -8,6 +8,54 @@
     <div id="fpsCounter" class="hidden"></div>
     <div class="customBackground"></div>
     <div id="backgroundLoader" style="display: none"></div>
+    <div id="contestUpcomingBar" class="contestUpcomingBar hidden">
+      <strong class="contestUpcomingLead">Contest starts in</strong>
+      <span class="contestUpcomingCountdown">
+        <span class="contestUpcomingUnit">
+          <span class="contestUpcomingValue" data-part="days">000</span>
+          <span class="contestUpcomingLabel">days</span>
+        </span>
+        <span class="contestUpcomingSep" aria-hidden="true">:</span>
+        <span class="contestUpcomingUnit">
+          <span class="contestUpcomingValue" data-part="hours">00</span>
+          <span class="contestUpcomingLabel">hrs</span>
+        </span>
+        <span class="contestUpcomingSep" aria-hidden="true">:</span>
+        <span class="contestUpcomingUnit">
+          <span class="contestUpcomingValue" data-part="minutes">00</span>
+          <span class="contestUpcomingLabel">mins</span>
+        </span>
+        <span class="contestUpcomingSep" aria-hidden="true">:</span>
+        <span class="contestUpcomingUnit">
+          <span class="contestUpcomingValue" data-part="seconds">00</span>
+          <span class="contestUpcomingLabel">secs</span>
+        </span>
+      </span>
+      <a href="#" class="contestUpcomingDetails contestUpcomingButton">
+        Check details
+      </a>
+      <a
+        href="#"
+        role="button"
+        class="contestUpcomingRegister contestUpcomingButton hidden"
+      >
+        Register
+      </a>
+      <div class="contestUpcomingEligibility">
+        <span>
+          <strong>Eligibility:</strong>
+          Become an IEEE Member at least 48 hours before the contest.
+        </span>
+        <a
+          href="https://www.ieee.org/membership/join/index.html"
+          class="contestUpcomingButton"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Join IEEE
+        </a>
+      </div>
+    </div>
     <div id="bannerCenter" class="focus"></div>
     <div id="notificationCenter">
       <div class="clearAll button invisible" style="display: none">
@@ -49,10 +97,12 @@
         <load src="html/pages/account.html" />
         <load src="html/pages/profile.html" />
         <load src="html/pages/test.html" />
+        <load src="html/pages/mini-contest-upcoming.html" />
         <load src="html/pages/404.html" />
         <load src="html/pages/account-settings.html" />
         <load src="html/pages/friends.html" />
         <load src="html/pages/leaderboards.html" />
+        <load src="html/pages/dashboard.html" />
       </main>
       <load src="html/footer.html" />
       <div

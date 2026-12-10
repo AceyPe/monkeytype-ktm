@@ -1,6 +1,22 @@
 <div class="page pageLeaderboards hidden" id="pageLeaderboards">
   <div class="content">
+    <div
+      class="leaderboardSourceToggle"
+      role="tablist"
+      aria-label="Leaderboard"
+    >
+      <button type="button" data-board="practice" class="active" role="tab">
+        Practice
+      </button>
+      <span class="toggleSeparator" aria-hidden="true">|</span>
+      <button type="button" data-board="contest" role="tab">Contest</button>
+      <span class="toggleSeparator" aria-hidden="true">|</span>
+      <button type="button" data-board="mini-contest" role="tab">
+        Mini-contest
+      </button>
+    </div>
     <div class="tableAndUser">
+      <div class="reviewNotice hidden" role="status"></div>
       <div class="bigtitle">
         <div class="text">-</div>
         <div class="subtext">
@@ -52,7 +68,16 @@
             <option value="">All sections</option>
           </select>
         </div>
+        <button
+          type="button"
+          class="textButton danger lbClearFilters hidden"
+          aria-label="Clear filters"
+          data-balloon-pos="left"
+        >
+          <i class="fas fa-times"></i>
+        </button>
       </div>
+      <div class="contestEmpty hidden">No public contest leaderboards</div>
       <div class="loading hidden">
         <i class="fas fa-circle-notch fa-spin"></i>
       </div>
@@ -184,10 +209,10 @@
               </td>
               <td class="nameCol">name</td>
               <td class="stat narrow">
-                xp gained
+                <span class="xpLabel">xp gained</span>
                 <div class="sub">time typed</div>
               </td>
-              <td class="stat wide">xp gained</td>
+              <td class="stat wide xpLabel">xp gained</td>
               <td class="stat wide">time typed</td>
               <td class="stat wide date">last activity</td>
               <td class="stat">region</td>
@@ -276,10 +301,23 @@
       </div>
     </div>
     <div class="sideButtons">
+      <div class="buttonGroup contestButtons hidden"></div>
       <div class="buttonGroup typeButtons">
-        <button data-type="allTime">
+        <button data-type="allTime" data-language="english">
           <i class="fas fa-globe-americas"></i>
           all-time english
+        </button>
+        <button data-type="allTime" data-language="spanish">
+          <i class="fas fa-globe-europe"></i>
+          all-time spanish
+        </button>
+        <button data-type="allTime" data-language="arabic">
+          <i class="fas fa-globe-africa"></i>
+          all-time arabic
+        </button>
+        <button data-type="allTimeXp">
+          <i class="fas fa-star"></i>
+          all-time xp
         </button>
         <button data-type="weekly">
           <i class="fas fa-calendar-day"></i>

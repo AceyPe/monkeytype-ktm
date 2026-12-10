@@ -120,6 +120,116 @@ export const limits = {
     max: 60,
   },
 
+  psaAdd: {
+    window: "hour",
+    max: 60,
+  },
+
+  psaRemove: {
+    window: "hour",
+    max: 60,
+  },
+
+  batchNotesGet: {
+    window: "minute",
+    max: 60,
+  },
+
+  batchNotesAdd: {
+    window: "hour",
+    max: 60,
+  },
+
+  batchNotesUpdate: {
+    window: "hour",
+    max: 60,
+  },
+
+  batchNotesRemove: {
+    window: "hour",
+    max: 60,
+  },
+
+  contestsGet: {
+    window: "hour",
+    max: 60,
+  },
+
+  contestsAdd: {
+    window: "hour",
+    max: 60,
+  },
+
+  contestsEdit: {
+    window: "hour",
+    max: 60,
+  },
+
+  contestsRemove: {
+    window: "hour",
+    max: 60,
+  },
+
+  contestResultAdd: {
+    window: "hour",
+    max: 120,
+  },
+
+  contestResultGet: {
+    window: "minute",
+    max: 120,
+  },
+
+  contestsLeaderboardGet: {
+    window: "minute",
+    max: 120,
+  },
+
+  contestRegistrationGet: {
+    window: "minute",
+    max: 60,
+  },
+
+  contestRegister: {
+    window: "hour",
+    max: 30,
+  },
+
+  contestRegistrationsGet: {
+    window: "minute",
+    max: 60,
+  },
+
+  faqGet: {
+    window: "minute",
+    max: 60,
+  },
+
+  faqUpdate: {
+    window: "hour",
+    max: 60,
+  },
+
+  seoGet: {
+    window: "minute",
+    max: 60,
+  },
+
+  seoUpdate: {
+    window: "hour",
+    max: 60,
+  },
+
+  badgesGet: {
+    window: "minute",
+    max: 60,
+  },
+
+  badgesEdit: {
+    window: "hour",
+    max: 300,
+  },
+
   // get public speed stats
   publicStatsGet: {
     window: "minute",
@@ -346,6 +456,11 @@ export const limits = {
     max: 60,
   },
 
+  userReviewStatus: {
+    window: "hour",
+    max: 120,
+  },
+
   userFriendGet: {
     window: "hour",
     max: 60,
@@ -406,6 +521,17 @@ export const limits = {
   contactSend: {
     window: "hour",
     max: 5,
+  },
+
+  contactReportUser: {
+    window: "hour",
+    max: 5,
+  },
+
+  // Google Analytics admin dashboard
+  analyticsGet: {
+    window: "minute",
+    max: 60,
   },
 } satisfies Record<string, RateLimitOptions>;
 

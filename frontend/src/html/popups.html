@@ -79,27 +79,6 @@
       Close
     </button>
     <div class="scrollWrapper">
-      <div class="accountAlerts">
-        <div class="title">
-          <div class="left">
-            <i class="fas fa-inbox"></i>
-            Inbox
-          </div>
-          <div class="right"></div>
-        </div>
-        <button class="claimAll hidden">
-          <i class="fas fa-fw fa-gift"></i>
-          Claim all
-        </button>
-        <button class="deleteAll hidden">
-          <i class="fas fa-fw fa-trash"></i>
-          Delete all
-        </button>
-        <div class="list">
-          <div class="nothing">Nothing to show</div>
-        </div>
-      </div>
-      <div class="separator accountSeparator"></div>
       <div class="psas">
         <div class="title">
           <i class="fas fa-bullhorn"></i>
@@ -109,11 +88,10 @@
           <div class="nothing">Nothing to show</div>
         </div>
       </div>
-      <div class="separator"></div>
-      <div class="notificationHistory">
+      <div class="batchNotes">
         <div class="title">
-          <i class="fas fa-comment-alt"></i>
-          Notifications
+          <i class="fas fa-clipboard-list"></i>
+          Batch notes
         </div>
         <div class="list">
           <div class="nothing">Nothing to show</div>
@@ -1025,31 +1003,25 @@
   </div>
 </dialog>
 <dialog id="userReportModal" class="modalWrapper hidden">
-  <div class="modal">
+  <form class="modal" novalidate>
     <div class="title">Report a user</div>
-    <div class="text">
-      Please report users responsibly and add comments in English only. Misuse
-      may result in you losing access to this feature.
-    </div>
     <label>user</label>
     <div class="user"></div>
-    <label>reason</label>
-    <select name="report-reason" class="reason">
-      <option value="Inappropriate name">Inappropriate name</option>
-      <option value="Inappropriate bio">Inappropriate bio</option>
-      <option value="Inappropriate social links">
-        Inappropriate social links
-      </option>
-      <option value="Suspected cheating">Suspected cheating</option>
-    </select>
-    <label>comment</label>
-    <textarea class="comment" type="text" autocomplete="off"></textarea>
-    <div
-      class="g-recaptcha"
-      data-sitekey="6Lc-V8McAAAAAJ7s6LGNe7MBZnRiwbsbiWts87aj"
-    ></div>
-    <button>Report</button>
-  </div>
+    <label for="userReportMessage">Why are you reporting this user?</label>
+    <textarea
+      id="userReportMessage"
+      class="comment"
+      name="message"
+      autocomplete="off"
+      rows="5"
+      required
+      placeholder="Tell us what happened"
+    ></textarea>
+    <div class="buttons">
+      <button type="submit" class="submitBtn">Submit</button>
+      <button type="button" class="cancelBtn">Cancel</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="quoteApproveModal" class="modalWrapper hidden">
   <div class="modal">
@@ -1211,7 +1183,6 @@
         <div class="groupTitle">
           <label for="contactType">Question Type</label>
         </div>
-        <div class="text">Choose one of the following types.</div>
         <div class="inputs">
           <select name="contactType"></select>
         </div>
@@ -1332,10 +1303,13 @@
       <label>website</label>
       <input class="website" type="text" value="" maxlength="200" />
     </div>
-    <!-- <div>
+    <div class="badgeSelection">
       <label>badge</label>
+      <div class="badgeSelectionHint">
+        Shown next to your name on the leaderboards and your profile.
+      </div>
       <div class="badgeSelectionContainer"></div>
-    </div> -->
+    </div>
     <div>
       <label>public activity</label>
       <label class="checkbox">
@@ -1349,4 +1323,392 @@
     </div>
     <button class="edit-profile-submit" type="submit">save</button>
   </form>
+</dialog>
+
+<dialog id="createContestModal" class="modalWrapper hidden">
+  <form class="modal createContestModal">
+    <div class="title contestFormTitle">Create contest</div>
+    <label class="field">
+      <span class="label">Title</span>
+      <input type="text" name="title" placeholder="Contest title" required />
+    </label>
+    <label class="field miniContestOnly">
+      <span class="label">URL Slug</span>
+      <div class="slugInput">
+        <span class="slugPrefix"></span>
+        <input
+          type="text"
+          name="slug"
+          maxlength="64"
+          placeholder="e.g. ieee-day-2027"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+      <span class="hint">
+        Lowercase letters, numbers and dashes. Leave it empty for a random one.
+        Changing it breaks links that were already shared.
+      </span>
+    </label>
+    <div class="field miniContestOnly">
+      <span class="label">Starts</span>
+      <div class="startModeToggle" role="radiogroup" aria-label="Starts">
+        <button
+          type="button"
+          class="startModeOption active"
+          data-value="auto"
+          role="radio"
+          aria-checked="true"
+        >
+          Automatically
+        </button>
+        <button
+          type="button"
+          class="startModeOption"
+          data-value="manual"
+          role="radio"
+          aria-checked="false"
+        >
+          Manually
+        </button>
+      </div>
+      <span class="hint startModeHint">
+        Starts on its own at the date and time below.
+      </span>
+    </div>
+    <label class="field">
+      <span class="label">Date</span>
+      <input type="date" name="date" required />
+    </label>
+    <label class="field contestTimeField">
+      <span class="label">Time (UTC)</span>
+      <input type="time" name="time" value="00:00" required />
+      <span class="hint contestTimeHint">
+        The contest starts at this time and ends at 23:59:59 UTC that day.
+      </span>
+    </label>
+    <div class="field miniContestOnly">
+      <span class="label">Duration</span>
+      <div class="durationInputs">
+        <label>
+          <input
+            type="number"
+            name="durationHours"
+            min="0"
+            max="99"
+            step="1"
+            value="00"
+            aria-label="Duration hours"
+          />
+          <span>HH</span>
+        </label>
+        <span class="durationSeparator">:</span>
+        <label>
+          <input
+            type="number"
+            name="durationMinutes"
+            min="0"
+            max="59"
+            step="1"
+            value="15"
+            aria-label="Duration minutes"
+          />
+          <span>MM</span>
+        </label>
+      </div>
+      <span class="hint">How long it runs once it starts.</span>
+    </div>
+    <div class="field prizesField">
+      <div class="labelRow">
+        <span class="label">Prizes</span>
+        <button
+          type="button"
+          class="textButton addPrizeButton"
+          aria-label="Add prize"
+        >
+          <i class="fas fa-plus"></i>
+        </button>
+      </div>
+      <div class="prizeList"></div>
+    </div>
+    <div class="field contestInfoField" data-info="upcoming">
+      <div class="labelRow">
+        <span class="label">"Check details" before the contest starts</span>
+        <button type="button" class="textButton resetContestInfoButton">
+          reset to default
+        </button>
+      </div>
+      <textarea name="upcomingInfo" rows="8" maxlength="10000"></textarea>
+      <span class="hint">Opened from the countdown bar at the top.</span>
+    </div>
+    <div class="field contestInfoField" data-info="active">
+      <div class="labelRow">
+        <span class="label contestActiveInfoLabel">
+          "Check details" while the contest runs
+        </span>
+        <button type="button" class="textButton resetContestInfoButton">
+          reset to default
+        </button>
+      </div>
+      <textarea name="activeInfo" rows="8" maxlength="10000"></textarea>
+      <span class="hint contestActiveInfoHint">
+        Opened from "More info" on the contest page.
+      </span>
+    </div>
+    <details class="contestInfoHelp">
+      <summary>How to format the details text</summary>
+      <ul>
+        <li>
+          <code># Heading</code>
+          starts a new section
+        </li>
+        <li>
+          <code>- text</code>
+          is a bullet point
+        </li>
+        <li>a blank line starts a new paragraph</li>
+        <li>
+          <code>**bold**</code>
+          makes text bold
+        </li>
+        <li>
+          <code>==text==</code>
+          colors text with the site's green
+        </li>
+        <li>
+          <code>[Join IEEE](https://www.ieee.org)</code>
+          is a button that opens the link
+        </li>
+        <li>
+          <code>{name}</code>
+          the member's name,
+          <code>{start}</code>
+          and
+          <code>{end}</code>
+          the contest's start and end,
+          <code>{countdown}</code>
+          a live countdown,
+          <code>{prizes}</code>
+          on its own line lists the prizes above
+        </li>
+      </ul>
+    </details>
+    <div class="formError hidden"></div>
+    <button type="submit" class="submitButton contestFormSubmitButton">
+      create
+    </button>
+  </form>
+</dialog>
+
+<dialog id="deleteContestModal" class="modalWrapper hidden">
+  <form class="modal deleteContestModal">
+    <div class="title deleteContestTitle">Delete contest</div>
+    <p class="text">
+      This action cannot be undone. Type the phrase below exactly to confirm.
+    </p>
+    <p class="confirmPhrase"></p>
+    <label class="field">
+      <span class="label">Confirmation</span>
+      <input
+        type="text"
+        name="confirmText"
+        autocomplete="off"
+        placeholder="Type the phrase above"
+      />
+    </label>
+    <div class="formError hidden"></div>
+    <div class="buttonRow">
+      <button type="button" class="textButton cancelDeleteContestButton">
+        cancel
+      </button>
+      <button
+        type="submit"
+        class="submitButton deleteContestSubmitButton"
+        disabled
+      >
+        delete
+      </button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="contestLeaderboardModal" class="modalWrapper hidden">
+  <div class="modal contestLeaderboardModal pageLeaderboards">
+    <div class="content">
+      <div class="tableAndUser">
+        <div class="contestLeaderboardHeader">
+          <div class="bigtitle">
+            <div class="text contestLeaderboardTitle">Contest leaderboard</div>
+            <div class="subtext">
+              <div class="text contestLeaderboardDate"></div>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="textButton contestLeaderboardCloseButton"
+            aria-label="Close"
+          >
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+        <div class="divider"></div>
+        <div class="titleAndButtons">
+          <div class="title contestLeaderboardCount">-</div>
+          <div class="jumpButtons">
+            <div class="updating hidden">
+              <i class="fas fa-circle-notch fa-spin"></i>
+            </div>
+            <button type="button" data-action="firstPage">
+              <i class="fas fa-crown"></i>
+            </button>
+            <button type="button" data-action="previousPage">
+              <i class="fas fa-chevron-left"></i>
+            </button>
+            <button type="button" data-action="nextPage">
+              <i class="fas fa-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+        <div class="tableToolbar">
+          <div class="lbFilterGroup">
+            <label for="contestLbRegionFilter">Region</label>
+            <select id="contestLbRegionFilter" class="contestLbRegionFilter">
+              <option value="">All regions</option>
+            </select>
+          </div>
+          <div class="lbFilterGroup">
+            <label for="contestLbSectionFilter">Section</label>
+            <select id="contestLbSectionFilter" class="contestLbSectionFilter">
+              <option value="">All sections</option>
+            </select>
+          </div>
+        </div>
+        <div class="loading hidden">
+          <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+        <div class="error hidden">
+          <i class="fas fa-times"></i>
+          <p>Something went wrong</p>
+        </div>
+        <div class="tableWrapper">
+          <table class="rankScopeGlobal mobileStatsInModal">
+            <thead class="allTimeAndDaily">
+              <tr>
+                <td class="rankCol rankColGlobal">
+                  <button
+                    type="button"
+                    class="rankSortButton globalRank sortAsc"
+                    data-sort-by="global"
+                    aria-label="Sort by global rank"
+                  >
+                    <span class="rankColLabelFull">global rank</span>
+                    <span class="rankColLabelShort">glb</span>
+                    <span class="rankSortChevrons" aria-hidden="true">
+                      <i class="fas fa-chevron-up"></i>
+                      <i class="fas fa-chevron-down"></i>
+                    </span>
+                  </button>
+                </td>
+                <td class="rankCol rankColRegion">
+                  <button
+                    type="button"
+                    class="rankSortButton"
+                    data-sort-by="region"
+                    aria-label="Sort by region rank"
+                  >
+                    <span class="rankColLabelFull">region rank</span>
+                    <span class="rankColLabelShort">reg</span>
+                    <span class="rankSortChevrons" aria-hidden="true">
+                      <i class="fas fa-chevron-up"></i>
+                      <i class="fas fa-chevron-down"></i>
+                    </span>
+                  </button>
+                </td>
+                <td class="rankCol rankColSection">
+                  <button
+                    type="button"
+                    class="rankSortButton"
+                    data-sort-by="section"
+                    aria-label="Sort by section rank"
+                  >
+                    <span class="rankColLabelFull">section rank</span>
+                    <span class="rankColLabelShort">sec</span>
+                    <span class="rankSortChevrons" aria-hidden="true">
+                      <i class="fas fa-chevron-up"></i>
+                      <i class="fas fa-chevron-down"></i>
+                    </span>
+                  </button>
+                </td>
+                <td class="nameCol">name</td>
+                <td class="stat narrow speedUnit">
+                  <span>wpm</span>
+                  <div class="sub">accuracy</div>
+                </td>
+                <td class="stat wide speedUnit">wpm</td>
+                <td class="stat wide">accuracy</td>
+                <td class="stat wide">consistency</td>
+                <td class="stat wide">date</td>
+                <td class="stat">region</td>
+                <td class="stat">section</td>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="contestRegisteredUsersModal" class="modalWrapper hidden">
+  <div class="modal contestRegisteredUsersModal">
+    <div class="contestRegisteredUsersHeader">
+      <div>
+        <div class="title contestRegisteredUsersTitle">Registered users</div>
+        <div class="contestRegisteredUsersCount">-</div>
+      </div>
+      <button
+        type="button"
+        class="textButton contestRegisteredUsersCloseButton"
+        aria-label="Close"
+      >
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+    <div class="loading hidden">
+      <i class="fas fa-circle-notch fa-spin"></i>
+    </div>
+    <div class="error hidden">
+      <i class="fas fa-times"></i>
+      <p>Something went wrong</p>
+    </div>
+    <div class="contestRegisteredUsersTableWrapper hidden">
+      <table class="contestRegisteredUsersTable">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>name</th>
+            <th>email</th>
+            <th>IEEE id</th>
+            <th>section</th>
+            <th>grade</th>
+            <th>status</th>
+            <th>registered at</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="contestMoreInfoModal" class="modalWrapper hidden">
+  <div class="modal contestMoreInfoModal">
+    <div class="title">Contest information</div>
+    <!-- filled from the contest's text, see utils/contest-info.ts -->
+    <div class="contestMoreInfoBody"></div>
+    <button type="button" class="textButton contestMoreInfoCloseButton">
+      close
+    </button>
+  </div>
 </dialog>

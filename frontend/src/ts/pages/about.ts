@@ -7,6 +7,9 @@ import Page from "./page";
 // import * as ConnectionState from "../states/connection";
 // import { intervalToDuration } from "date-fns/intervalToDuration";
 import * as Skeleton from "../utils/skeleton";
+import Ape from "../ape";
+import { DEFAULT_FAQ, type FaqItem } from "@monkeytype/schemas/faq";
+import { renderFaqAccordion } from "../utils/faq";
 import { startTypewriter, type StopTypewriter } from "../utils/typewriter";
 // import { TypingStats, SpeedHistogram } from "@monkeytype/schemas/public";
 // import { getNumberWithMagnitude, numberWithSpaces } from "../utils/numbers";
@@ -126,10 +129,25 @@ let stopSloganTyping: StopTypewriter | null = null;
 //   }
 // }
 
+let faqRequestId = 0;
+
+function renderFaq(items: FaqItem[]): void {
+  $(".pageAbout .faq-accordion").html(renderFaqAccordion(items));
+}
+
+async function loadFaq(): Promise<void> {
+  const requestId = ++faqRequestId;
+  // show the defaults right away, then swap in the saved FAQ
+  renderFaq(DEFAULT_FAQ);
+  const response = await Ape.faq.get();
+  if (requestId !== faqRequestId || response.status !== 200) return;
+  renderFaq(response.body.data);
+}
+
 function initFaqAccordion(): void {
-  $(".pageAbout .faq-question")
+  $(".pageAbout .faq-accordion")
     .off("click")
-    .on("click", function () {
+    .on("click", ".faq-question", function () {
       const $faqItem = $(this).closest(".faq-item");
       const isActive = $faqItem.hasClass("active");
 
@@ -242,6 +260,7 @@ export const page = new Page({
     // void fill();
     initHeroSloganTypewriter();
     initFaqAccordion();
+    void loadFaq();
   },
 });
 

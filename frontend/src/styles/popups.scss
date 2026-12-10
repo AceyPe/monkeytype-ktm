@@ -1296,6 +1296,12 @@ body.darkMode {
       line-height: 1.2rem;
       min-height: 5rem;
     }
+
+    .buttons {
+      display: grid;
+      gap: 1rem;
+      grid-template-columns: 1fr 1fr;
+    }
   }
 }
 
@@ -1454,6 +1460,15 @@ body.darkMode {
     }
     .input {
       width: 100%;
+    }
+
+    .inputAndIndicator .ss-content {
+      position: absolute;
+      height: auto;
+      top: calc(100% - 1px);
+      left: 0;
+      width: 100%;
+      margin: 0;
     }
   }
 
@@ -1627,6 +1642,12 @@ body.darkMode {
       margin-inline-end: 0.5rem;
     }
 
+    .badgeSelectionHint {
+      color: var(--sub-color);
+      font-size: 0.75rem;
+      margin-bottom: 0.5rem;
+    }
+
     .badgeSelectionContainer {
       display: flex;
       flex-wrap: wrap;
@@ -1693,22 +1714,32 @@ body.darkMode {
       height: 100%;
       grid-auto-columns: 100%;
     }
-    .accountAlerts > .title,
-    .notificationHistory > .title,
-    .psas > .title {
+    .psas > .title,
+    .batchNotes > .title {
       font-size: 1.25rem;
       margin-bottom: 1rem;
       color: var(--sub-color);
       -webkit-user-select: none;
       user-select: none;
     }
-    .accountAlerts > .claimAll,
-    .accountAlerts > .deleteAll {
-      font-size: 0.75em;
-      margin-bottom: 1rem;
-      width: 100%;
-      .fas {
-        margin-right: 0.25em;
+    .batchNotes .item .body {
+      display: grid;
+      gap: 0.5rem;
+
+      .name {
+        font-size: 0.85rem;
+      }
+
+      .sectionTitle {
+        color: var(--sub-color);
+        margin-bottom: 0.25rem;
+      }
+
+      ul {
+        margin: 0;
+        padding-left: 1.1rem;
+        display: grid;
+        gap: 0.2rem;
       }
     }
     .list {
@@ -1798,35 +1829,222 @@ body.darkMode {
         opacity: 1;
       }
     }
-    .notificationHistory .list .item {
-      grid-template-areas: "indicator title" "indicator body";
-      grid-template-columns: 0.25rem calc(100% - 0.25rem);
-      .title {
-        font-size: 0.75rem;
-        color: var(--sub-color);
-      }
-      .body {
-        opacity: 1;
+  }
+}
+
+#contestMoreInfoModal {
+  .modal.contestMoreInfoModal {
+    max-width: min(42rem, 100%);
+  }
+
+  .contestMoreInfoBody {
+    display: grid;
+    gap: 1.25rem;
+    font-size: 0.95rem;
+    line-height: 1.5;
+
+    // ==text== in the details text
+    .contestInfoMain {
+      color: var(--main-color);
+    }
+
+    section {
+      display: grid;
+      gap: 0.5rem;
+    }
+
+    h3 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: normal;
+      color: var(--main-color);
+    }
+
+    p {
+      margin: 0;
+      color: var(--text-color);
+    }
+
+    ul {
+      margin: 0;
+      padding-left: 1.25rem;
+    }
+
+    // links written as [label](url) in the dashboard
+    a.button {
+      display: inline-flex;
+      margin: 0.25rem 0 0 0.5rem;
+      padding: 0.4em 1em;
+      text-decoration: none;
+    }
+
+    // an opening section without a heading is the greeting
+    > section:first-child:not(:has(h3)) p {
+      color: var(--main-color);
+      font-size: 1rem;
+    }
+  }
+
+  .contestPrizeList {
+    margin: 0;
+    padding-left: 1.25rem;
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .contestPrizePosition {
+    color: var(--main-color);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .contestPrizeEmpty {
+    margin: 0;
+    color: var(--sub-color);
+  }
+}
+
+#contestLeaderboardModal {
+  .contestLeaderboardModal.pageLeaderboards {
+    // as wide as the table needs, up to the screen; past that the table
+    // scrolls inside .tableWrapper instead of being cut off
+    width: max-content;
+    min-width: min(100%, 60rem);
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    max-height: 90vh;
+    padding: 1.25rem 1.5rem 1.5rem;
+    overflow: hidden;
+    box-sizing: border-box;
+
+    .content {
+      display: block;
+      height: auto;
+      gap: 0;
+      grid-template-columns: unset;
+      grid-template-areas: unset;
+    }
+
+    .contestLeaderboardHeader {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1rem;
+
+      .bigtitle {
+        margin-bottom: 0;
       }
     }
-    .accountAlerts {
-      .title {
-        display: grid;
-        grid-template-columns: 1fr auto;
+
+    .tableAndUser {
+      width: 100%;
+      min-width: 0;
+    }
+
+    .tableWrapper {
+      overflow: auto;
+      max-height: min(60vh, 36rem);
+      width: 100%;
+    }
+
+    .titleAndButtons {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .tableToolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem 1.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    table {
+      td:first-child {
+        display: table-cell;
       }
-      .list .item {
-        grid-template-areas: "indicator timestamp buttons" "indicator title buttons" "indicator body buttons";
-        .timestamp {
-          grid-area: timestamp;
-          font-size: 0.6rem;
-          color: var(--sub-color);
-          opacity: 0.5;
-        }
-        .rewards {
-          overflow: hidden;
-          margin-top: 0.35rem;
-        }
-      }
+    }
+
+    .loading,
+    .error {
+      padding: 2rem 0;
+      text-align: center;
+      color: var(--sub-color);
+    }
+
+    .error {
+      color: var(--error-color, #e74c3c);
+    }
+  }
+}
+
+#contestRegisteredUsersModal {
+  .modal.contestRegisteredUsersModal {
+    width: max-content;
+    min-width: min(100%, 50rem);
+    max-width: 100%;
+    max-height: 90vh;
+    grid-template-rows: auto minmax(0, 1fr);
+    box-sizing: border-box;
+  }
+
+  .contestRegisteredUsersHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+
+    .contestRegisteredUsersCount {
+      color: var(--sub-color);
+      font-size: 0.9rem;
+    }
+  }
+
+  .loading,
+  .error {
+    color: var(--sub-color);
+    text-align: center;
+    padding: 2rem;
+  }
+
+  .contestRegisteredUsersTableWrapper {
+    overflow: auto;
+    min-height: 0;
+  }
+
+  .contestRegisteredUsersTable {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+
+    th {
+      position: sticky;
+      top: 0;
+      background: var(--bg-color);
+      color: var(--sub-color);
+      font-weight: normal;
+      text-align: left;
+    }
+
+    th,
+    td {
+      padding: 0.5rem 0.75rem;
+      white-space: nowrap;
+    }
+
+    tbody tr:nth-child(odd) td {
+      background: var(--sub-alt-color);
+    }
+
+    .missing {
+      color: var(--sub-color);
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--sub-color);
+      padding: 2rem;
     }
   }
 }

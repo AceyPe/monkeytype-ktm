@@ -14,8 +14,11 @@ import MonkeyError from "../../utils/error";
 import { isTestTooShort } from "../../utils/validation";
 import {
   implemented as anticheatImplemented,
-  validateResult,
   validateKeys,
+  checkResult as checkWithAnticheat,
+  holdAttempt,
+  applyDecision as applyAnticheatDecision,
+  isFlagged as isAnticheatFlagged,
 } from "../../anticheat/index";
 import MonkeyStatusCodes from "../../constants/monkey-status-codes";
 import {
@@ -23,12 +26,14 @@ import {
   incrementDailyLeaderboard,
 } from "../../utils/prometheus";
 import GeorgeQueue from "../../queues/george-queue";
-import { getDailyLeaderboard } from "../../utils/daily-leaderboards";
+import {
+  getDailyLeaderboard,
+  getLeaderboardDisplayName,
+} from "../../utils/daily-leaderboards";
 import AutoRoleList from "../../constants/auto-roles";
 import * as UserDAL from "../../dal/user";
 import { buildMonkeyMail } from "../../utils/monkey-mail";
 import * as WeeklyXpLeaderboard from "../../services/weekly-xp-leaderboard";
-import { UAParser } from "ua-parser-js";
 import { canFunboxGetPb } from "../../utils/pb";
 import { buildDbResult } from "../../utils/result";
 import { Configuration } from "@monkeytype/schemas/configuration";
@@ -38,6 +43,8 @@ import {
   AddResultResponse,
   GetLastResultResponse,
   GetResultByIdPath,
+  AdminResultsUidPath,
+  AdminResultByIdPath,
   GetResultByIdResponse,
   GetResultsQuery,
   GetResultsResponse,
@@ -64,54 +71,60 @@ import { MonkeyRequest } from "../types";
 import { getFunbox, checkCompatibility } from "@monkeytype/funbox";
 import { tryCatch } from "@monkeytype/util/trycatch";
 import { getCachedConfiguration } from "../../init/configuration";
+import * as ContestDAL from "../../dal/contest";
+import { isContestShapedResult } from "./contest-result";
 
-function getLeaderboardDisplayName(
-  user: Pick<UserDAL.DBUser, "uid" | "name" | "firstName" | "lastName">,
-): string {
-  const fullName = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
-  if (fullName !== "") return fullName;
-  if (user.name !== undefined && user.name !== "") return user.name;
-  return user.uid;
-}
-
-try {
-  if (!anticheatImplemented()) throw new Error("undefined");
-  Logger.success("Anticheat module loaded");
-} catch (e) {
-  if (isDevEnvironment()) {
-    Logger.warning(
-      "No anticheat module found. Continuing in dev mode, results will not be validated.",
-    );
-  } else {
-    Logger.error(
-      "No anticheat module found. To continue in dev mode, add MODE=dev to your .env file in the backend directory",
-    );
-    process.exit(1);
-  }
+if (anticheatImplemented()) {
+  Logger.success("Anticheat service configured");
+} else {
+  Logger.warning(
+    "ANTICHEAT_URL / ANTICHEAT_SECRET not set. Results will not be checked.",
+  );
 }
 
 export async function getResults(
   req: MonkeyRequest<GetResultsQuery>,
 ): Promise<GetResultsResponse> {
   const { uid } = req.ctx.decodedToken;
-  const premiumFeaturesEnabled = req.ctx.configuration.users.premium.enabled;
-  const { onOrAfterTimestamp = NaN, offset = 0 } = req.query;
+  return new MonkeyResponse(
+    "Results retrieved",
+    await fetchResults(uid, req.query, req.ctx.configuration, true),
+  );
+}
+
+/** Admin only: the same results GET /results returns, for any user. */
+export async function getResultsForUserAsAdmin(
+  req: MonkeyRequest<GetResultsQuery, undefined, AdminResultsUidPath>,
+): Promise<GetResultsResponse> {
+  return new MonkeyResponse(
+    "Results retrieved",
+    await fetchResults(req.params.uid, req.query, req.ctx.configuration, false),
+  );
+}
+
+async function fetchResults(
+  uid: string,
+  query: GetResultsQuery,
+  configuration: Configuration,
+  log: boolean,
+): Promise<GetResultsResponse["data"]> {
+  const premiumFeaturesEnabled = configuration.users.premium.enabled;
+  const { onOrAfterTimestamp = NaN, offset = 0 } = query;
   const userHasPremium = await UserDAL.checkIfUserIsPremium(uid);
 
   const maxLimit =
     premiumFeaturesEnabled && userHasPremium
-      ? req.ctx.configuration.results.limits.premiumUser
-      : req.ctx.configuration.results.limits.regularUser;
+      ? configuration.results.limits.premiumUser
+      : configuration.results.limits.regularUser;
 
   let limit =
-    req.query.limit ??
-    Math.min(req.ctx.configuration.results.maxBatchSize, maxLimit);
+    query.limit ?? Math.min(configuration.results.maxBatchSize, maxLimit);
 
   //check if premium features are disabled and current call exceeds the limit for regular users
   if (
     userHasPremium &&
     !premiumFeaturesEnabled &&
-    limit + offset > req.ctx.configuration.results.limits.regularUser
+    limit + offset > configuration.results.limits.regularUser
   ) {
     throw new MonkeyError(503, "Premium feature disabled.");
   }
@@ -130,18 +143,20 @@ export async function getResults(
     limit,
     offset,
   });
-  void addLog(
-    "user_results_requested",
-    {
-      limit,
-      offset,
-      onOrAfterTimestamp,
-      isPremium: userHasPremium,
-    },
-    uid,
-  );
+  if (log) {
+    void addLog(
+      "user_results_requested",
+      {
+        limit,
+        offset,
+        onOrAfterTimestamp,
+        isPremium: userHasPremium,
+      },
+      uid,
+    );
+  }
 
-  return new MonkeyResponse("Results retrieved", replaceObjectIds(results));
+  return replaceObjectIds(results);
 }
 
 export async function getResultById(
@@ -149,6 +164,16 @@ export async function getResultById(
 ): Promise<GetResultByIdResponse> {
   const { uid } = req.ctx.decodedToken;
   const { resultId } = req.params;
+
+  const result = await ResultDAL.getResult(uid, resultId);
+  return new MonkeyResponse("Result retrieved", replaceObjectId(result));
+}
+
+/** Admin only: a single result of any user, including chart data. */
+export async function getResultByIdForUserAsAdmin(
+  req: MonkeyRequest<undefined, undefined, AdminResultByIdPath>,
+): Promise<GetResultByIdResponse> {
+  const { uid, resultId } = req.params;
 
   const result = await ResultDAL.getResult(uid, resultId);
   return new MonkeyResponse("Result retrieved", replaceObjectId(result));
@@ -221,6 +246,16 @@ export async function addResult(
 
   const completedEvent = req.body.result;
   completedEvent.uid = uid;
+
+  if (isContestShapedResult(completedEvent)) {
+    const todaysContest = await ContestDAL.getTodaysContest();
+    if (todaysContest !== null) {
+      throw new MonkeyError(
+        400,
+        "Contest results must be submitted from the contest page",
+      );
+    }
+  }
 
   if (isTestTooShort(completedEvent)) {
     const status = MonkeyStatusCodes.TEST_TOO_SHORT;
@@ -301,28 +336,10 @@ export async function addResult(
     await addImportantLog("highwpm_user_result", completedEvent, uid);
   }
 
-  if (anticheatImplemented()) {
-    if (
-      !validateResult(
-        completedEvent,
-        ((req.raw.headers["x-client-version"] as string) ||
-          req.raw.headers["client-version"]) as string,
-        JSON.stringify(new UAParser(req.raw.headers["user-agent"]).getResult()),
-        user.lbOptOut === true,
-      )
-    ) {
-      const status = MonkeyStatusCodes.RESULT_DATA_INVALID;
-      throw new MonkeyError(status.code, "Result data doesn't make sense");
-    } else if (isDevEnvironment()) {
-      Logger.success("Result data validated");
-    }
-  } else {
-    if (!isDevEnvironment()) {
-      throw new Error("No anticheat module found");
-    }
-    Logger.warning(
-      "No anticheat module found. Continuing in dev mode, results will not be validated.",
-    );
+  const anticheatDecision = await checkWithAnticheat(completedEvent, user);
+  if (anticheatDecision?.valid === false) {
+    const status = MonkeyStatusCodes.RESULT_DATA_INVALID;
+    throw new MonkeyError(status.code, "Result data doesn't make sense");
   }
 
   //dont use - result timestamp is unreliable, can be changed by system time and stuff
@@ -413,11 +430,8 @@ export async function addResult(
         throw new MonkeyError(status.code, "Possible bot detected");
       }
     } else {
-      if (!isDevEnvironment()) {
-        throw new Error("No anticheat module found");
-      }
       Logger.warning(
-        "No anticheat module found. Continuing in dev mode, results will not be validated.",
+        "No anticheat module found. Key data will not be validated.",
       );
     }
   }
@@ -446,6 +460,18 @@ export async function addResult(
     }
   }
 
+  // may flag the user, which keeps them off the leaderboards below (the
+  // result itself is still saved). A suspicious attempt is held: saved to
+  // the history, but no personal best or daily leaderboard until an admin
+  // accepts it (see anticheat/review.ts)
+  const anticheat = await applyAnticheatDecision({
+    decision: anticheatDecision,
+    event: completedEvent,
+    user,
+    source: "practice",
+    dailyLeaderboardsConfig: req.ctx.configuration.dailyLeaderboards,
+  });
+
   if (keyDurationStats) {
     keyDurationStats.average = roundTo2(keyDurationStats.average);
     keyDurationStats.sd = roundTo2(keyDurationStats.sd);
@@ -455,10 +481,12 @@ export async function addResult(
     keySpacingStats.sd = roundTo2(keySpacingStats.sd);
   }
 
+  const held = anticheat.hold && anticheat.evidenceId !== null;
+
   let isPb = false;
   let tagPbs: string[] = [];
 
-  if (!completedEvent.bailedOut) {
+  if (!completedEvent.bailedOut && !held) {
     [isPb, tagPbs] = await Promise.all([
       UserDAL.checkIfPb(uid, user, completedEvent),
       UserDAL.checkIfTagPb(uid, user, completedEvent),
@@ -521,6 +549,7 @@ export async function addResult(
   const userEligibleForLeaderboard =
     user.banned !== true &&
     user.lbOptOut !== true &&
+    !isAnticheatFlagged(user) &&
     (isDevEnvironment() || (user.timeTyping ?? 0) > minTimeTyping);
 
   const validResultCriteria =
@@ -533,7 +562,7 @@ export async function addResult(
   const isPremium =
     (await UserDAL.checkIfUserIsPremium(user.uid, user)) || undefined;
 
-  if (dailyLeaderboard && validResultCriteria) {
+  if (dailyLeaderboard && validResultCriteria && !held) {
     const leaderboardName = getLeaderboardDisplayName(user);
     incrementDailyLeaderboard(
       completedEvent.mode,
@@ -660,6 +689,25 @@ export async function addResult(
 
   const addedResult = await ResultDAL.addResult(uid, dbresult);
 
+  if (held && anticheat.evidenceId !== null) {
+    await holdAttempt(anticheat.evidenceId, {
+      leaderboard: {
+        kind: "practice",
+        language: completedEvent.language,
+        mode: completedEvent.mode,
+        mode2: completedEvent.mode2,
+      },
+      result: dbresult,
+      resultId: addedResult.insertedId.toHexString(),
+      dayTimestamp: getCurrentDayTimestamp(),
+      pbEligible:
+        !completedEvent.bailedOut &&
+        canFunboxGetPb(completedEvent) &&
+        !stopOnLetterTriggered,
+      dailyEligible: dailyLeaderboard !== null && validResultCriteria,
+    });
+  }
+
   await UserDAL.incrementXp(uid, xpGained.xp);
   await UserDAL.incrementTestActivity(user, completedEvent.timestamp);
 
@@ -677,6 +725,7 @@ export async function addResult(
 
   const data: PostResultResponse = {
     isPb,
+    ...(held ? { underReview: true } : {}),
     tagPbs,
     insertedId: addedResult.insertedId.toHexString(),
     xp: xpGained.xp,

@@ -101,7 +101,10 @@ function getFontawesomeConfig(debug = false): FontawesomeConfig {
     (filename) => filename.endsWith(".html") || filename.endsWith(".css"),
   );
 
-  const allFiles = [...srcFiles, ...staticFiles];
+  // icons admins can pick for badges, they only appear in the shared package
+  const sharedFiles = ["../packages/schemas/src/badges.ts"];
+
+  const allFiles = [...srcFiles, ...staticFiles, ...sharedFiles];
   const usedClassesSet: Set<string> = new Set();
 
   const regex = /\bfa-[a-z0-9-]+\b/g;

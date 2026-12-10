@@ -70,7 +70,7 @@ inputEl.addEventListener("input", async (event) => {
   if (!(event instanceof InputEvent)) {
     //since the listener is on an input element, this should never trigger
     //but its here to narrow the type of "event"
-    event.preventDefault();
+    (event as Event).preventDefault();
     return;
   }
   console.debug("wordsInput event input", {

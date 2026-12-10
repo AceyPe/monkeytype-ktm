@@ -196,7 +196,9 @@ describe("Loaderboard Controller", () => {
         { mode: "time", mode2: "60", language: "english", expectStatus: 200 },
         { mode: "time", mode2: "30", language: "english", expectStatus: 404 },
         { mode: "words", mode2: "15", language: "english", expectStatus: 404 },
-        { mode: "time", mode2: "15", language: "spanish", expectStatus: 404 },
+        { mode: "time", mode2: "15", language: "spanish", expectStatus: 200 },
+        { mode: "words", mode2: "10", language: "arabic", expectStatus: 200 },
+        { mode: "time", mode2: "15", language: "german", expectStatus: 404 },
       ];
       it.for(testCases)(
         `expect $expectStatus for mode $mode, mode2 $mode2, lang $language`,

@@ -20,7 +20,7 @@ const LanguageAndModeQuerySchema = z.object({
   mode2: Mode2Schema,
 });
 
-const PaginationQuerySchema = z.object({
+export const PaginationQuerySchema = z.object({
   page: z.number().int().safe().nonnegative().default(0),
   pageSize: z.number().int().safe().positive().min(10).max(200).default(50),
 });
@@ -40,7 +40,7 @@ export const RankScopeSchema = z
   .default("global");
 export type RankScope = z.infer<typeof RankScopeSchema>;
 
-const RankScopeQuerySchema = z.object({
+export const RankScopeQuerySchema = z.object({
   rankScope: RankScopeSchema.optional(),
 });
 export type RankScopeQuery = z.infer<typeof RankScopeQuerySchema>;
@@ -53,7 +53,7 @@ export type RegionFilter = z.infer<typeof RegionFilterSchema>;
 const SectionFilterSchema = z.string().min(1).optional();
 export type SectionFilter = z.infer<typeof SectionFilterSchema>;
 
-const RankFilterQuerySchema = z.object({
+export const RankFilterQuerySchema = z.object({
   regionFilter: RegionFilterSchema,
   sectionFilter: SectionFilterSchema,
 });
@@ -67,7 +67,7 @@ export type RankSortBy = z.infer<typeof RankSortBySchema>;
 export const RankSortDirectionSchema = z.enum(["asc", "desc"]).default("asc");
 export type RankSortDirection = z.infer<typeof RankSortDirectionSchema>;
 
-const RankSortQuerySchema = z.object({
+export const RankSortQuerySchema = z.object({
   rankSortBy: RankSortBySchema.optional(),
   rankSortDirection: RankSortDirectionSchema.optional(),
 });
@@ -199,6 +199,35 @@ export type GetWeeklyXpLeaderboardRankResponse = z.infer<
 
 //--------------------------------------------------------------------------
 
+const AllTimeXpLeaderboardQuerySchema = FriendsOnlyQuerySchema.merge(
+  RankScopeQuerySchema,
+)
+  .merge(RankFilterQuerySchema)
+  .merge(RankSortQuerySchema);
+
+export const GetAllTimeXpLeaderboardQuerySchema =
+  AllTimeXpLeaderboardQuerySchema.merge(PaginationQuerySchema);
+export type GetAllTimeXpLeaderboardQuery = z.infer<
+  typeof GetAllTimeXpLeaderboardQuerySchema
+>;
+export const GetAllTimeXpLeaderboardResponseSchema =
+  GetWeeklyXpLeaderboardResponseSchema;
+export type GetAllTimeXpLeaderboardResponse = z.infer<
+  typeof GetAllTimeXpLeaderboardResponseSchema
+>;
+
+export const GetAllTimeXpLeaderboardRankQuerySchema = FriendsOnlyQuerySchema;
+export type GetAllTimeXpLeaderboardRankQuery = z.infer<
+  typeof GetAllTimeXpLeaderboardRankQuerySchema
+>;
+export const GetAllTimeXpLeaderboardRankResponseSchema =
+  GetWeeklyXpLeaderboardRankResponseSchema;
+export type GetAllTimeXpLeaderboardRankResponse = z.infer<
+  typeof GetAllTimeXpLeaderboardRankResponseSchema
+>;
+
+//--------------------------------------------------------------------------
+
 const c = initContract();
 export const leaderboardsContract = c.router(
   {
@@ -298,6 +327,30 @@ export const leaderboardsContract = c.router(
             "Weekly XP leaderboards are not available at this time.",
         },
       }),
+    },
+    getAllTimeXp: {
+      summary: "get all-time xp leaderboard",
+      description: "Get everyone ranked by the xp they have earned in total",
+      method: "GET",
+      path: "/xp/allTime",
+      query: GetAllTimeXpLeaderboardQuerySchema.strict(),
+      responses: {
+        200: GetAllTimeXpLeaderboardResponseSchema,
+      },
+      metadata: meta({
+        authenticationOptions: { isPublic: true },
+      }),
+    },
+    getAllTimeXpRank: {
+      summary: "get all-time xp leaderboard rank",
+      description:
+        "Get the rank of the current user on the all-time xp leaderboard",
+      method: "GET",
+      path: "/xp/allTime/rank",
+      query: GetAllTimeXpLeaderboardRankQuerySchema.strict(),
+      responses: {
+        200: GetAllTimeXpLeaderboardRankResponseSchema,
+      },
     },
   },
   {

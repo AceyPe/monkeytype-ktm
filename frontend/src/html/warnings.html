@@ -1,7 +1,7 @@
 <noscript data-nosnippet>
   <div
     style="
-      background: #333;
+      background: #00141a;
       width: 100vw;
       height: 100vh;
       left: 0;
@@ -10,9 +10,11 @@
       display: grid;
       justify-content: center;
       align-content: center;
-      color: #646669;
+      color: #a0a0a0;
       font-size: 1rem;
-      font-family: Arial Rounded MT Bold;
+      font-family:
+        &quot;Roboto Mono&quot;, &quot;Roboto Mono Fallback&quot;, monospace;
+      line-height: 1.5;
       z-index: 99999;
       padding: 6rem;
       box-sizing: border-box;
@@ -28,53 +30,89 @@
       "
     >
       <span style="font-size: 6rem; color: #72963e">:(</span>
-      <span style="font-size: 2rem; color: #d1d0c5">
+      <span style="font-size: 2rem; color: #eeeeee">
         Looks like JavaScript is disabled. Please enable JavaScript in order to
         use this website.
       </span>
     </div>
   </div>
 </noscript>
-<div
-  id="nocss"
-  style="
-    background: #333;
-    width: 100vw;
-    height: 100vh;
-    left: 0;
-    top: 0;
-    position: fixed;
-    display: grid;
-    justify-content: center;
-    align-content: center;
-    color: #646669;
-    font-size: 1rem;
-    font-family: Arial Rounded MT Bold;
-    z-index: 99999;
-    padding: 6rem;
-    box-sizing: border-box;
-    overflow-y: scroll;
-  "
-  data-nosnippet
->
+<div id="nocss" data-nosnippet>
+  <!-- styled inline on purpose: this only shows when the stylesheets fail to
+  load. colours match the site's default theme -->
   <style>
-    .noCssReinstallServiceWorker {
-      margin-top: 1rem;
-      padding: 1rem;
-      display: inline-block;
-      border-radius: 1rem;
-      background: #2c2e31;
-      transition: 0.125s;
+    #nocss {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: grid;
+      justify-content: safe center;
+      align-content: safe center;
+      padding: 6rem;
+      box-sizing: border-box;
+      overflow-y: auto;
+      background: #00141a;
+      color: #a0a0a0;
+      font-family: "Roboto Mono", "Roboto Mono Fallback", monospace;
+      font-size: 1rem;
+      line-height: 1.5;
     }
-    .noCssReinstallServiceWorker:hover {
-      background: #d1d0c5;
-      color: #333;
+    #nocss .noCssContent {
+      display: grid;
+      align-content: center;
+      max-width: 800px;
+      gap: 1rem;
+    }
+    #nocss .noCssFace {
+      font-size: 6rem;
+      line-height: 1;
+      color: #72963e;
+    }
+    #nocss .noCssMessage {
+      font-size: 1.5rem;
+      color: #eeeeee;
+    }
+    #nocss .noCssKey,
+    #nocss .noCssReinstallServiceWorker {
+      display: inline-block;
+      margin: 1rem 0;
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      background: #00222b;
+      color: #eeeeee;
+    }
+    #nocss .noCssReinstallServiceWorker {
+      border: none;
+      font: inherit;
+      color: #00141a;
+      background: #72963e;
       cursor: pointer;
+      transition: 0.125s;
       -webkit-user-select: none;
       user-select: none;
     }
-    .noCssReinstallServiceWorker:active {
-      background: #646669;
+    #nocss .noCssReinstallServiceWorker:hover,
+    #nocss .noCssReinstallServiceWorker:focus-visible {
+      background: #eeeeee;
+      outline: none;
+    }
+    #nocss .noCssReinstallServiceWorker:active {
+      background: #a0a0a0;
+    }
+    #nocss a {
+      color: #72963e;
+    }
+    #nocss .requestedJs {
+      font-size: 0.75rem;
+      word-break: break-all;
+    }
+    @media (max-width: 600px) {
+      #nocss {
+        padding: 2rem 1rem;
+      }
+      #nocss .noCssMessage {
+        font-size: 1.15rem;
+      }
     }
   </style>
   <script>
@@ -94,81 +132,39 @@
       }, 500);
     }
   </script>
-  <div
-    style="
-      display: grid;
-      justify-content: center;
-      align-content: center;
-      max-width: 800px;
-      gap: 1rem;
-    "
-  >
-    <span style="font-size: 6rem; color: #e2b714">:(</span>
-    <span style="font-size: 1.5rem; color: #d1d0c5">
+  <div class="noCssContent">
+    <span class="noCssFace">:(</span>
+    <span class="noCssMessage">
       It seems like the CSS failed to load. Please try clearing your cache to
       redownload the styles:
       <br />
       <span class="keys">
-        <span
-          style="
-            padding: 1rem;
-            display: inline-block;
-            border-radius: 1rem;
-            background: #2c2e31;
-            margin-top: 1rem;
-            margin-bottom: 1rem;
-          "
-        >
-          Ctrl
-        </span>
+        <span class="noCssKey">Ctrl</span>
         /
-        <span
-          style="
-            padding: 1rem;
-            display: inline-block;
-            border-radius: 1rem;
-            background: #2c2e31;
-          "
-        >
-          Cmd
-        </span>
+        <span class="noCssKey">Cmd</span>
         +
-        <span
-          style="
-            padding: 1rem;
-            display: inline-block;
-            border-radius: 1rem;
-            background: #2c2e31;
-          "
-        >
-          Shift
-        </span>
+        <span class="noCssKey">Shift</span>
         +
-        <span
-          style="
-            padding: 1rem;
-            display: inline-block;
-            border-radius: 1rem;
-            background: #2c2e31;
-          "
-        >
-          R
-        </span>
+        <span class="noCssKey">R</span>
       </span>
       <br />
       You could also try to reinstall the service worker:
       <br />
-      <span
+      <button
+        type="button"
         class="noCssReinstallServiceWorker"
         onclick="reinstallServiceWorker()"
-        style="margin-bottom: 1rem"
       >
         Reinstall
-      </span>
+      </button>
       <br />
       Various dark mode extensions are also known to cause this issue.
     </span>
-    <span>If that doesn't help contact support (ktmieee@gmail.com)</span>
+    <span>
+      If that doesn't help contact support (
+      <a href="mailto:ktmieee@gmail.com">ktmieee@gmail.com</a>
+      )
+    </span>
     <!-- <span class="requestedStylesheets">
       If the website works for a bit but then this screen comes back, clear your
       cache again and then on Monkeytype open the command line (esc) and search

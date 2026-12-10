@@ -70,12 +70,12 @@
       href="/"
       onclick="this.blur()"
       router-link
-      title="start test"
+      title="practice"
     >
       <div class="icon">
         <i class="fas fa-fw fa-keyboard"></i>
       </div>
-      <span class="label">Test</span>
+      <span class="label">Practice</span>
     </a>
     <!-- <button
       class="textButton leaderboards view-leaderboards"
@@ -86,8 +86,14 @@
         <i class="fas fa-fw fa-crown"></i>
       </div>
     </button> -->
+    <!--
+      Leaderboards are hidden during the 2026 marathon, except for admins
+      (see ts/constants/leaderboards-visibility.ts and
+      ts/elements/leaderboards-nav.ts). The link starts hidden and is shown to
+      admins; everyone else gets the disabled button with the explanation.
+    -->
     <a
-      class="textButton view-leaderboards"
+      class="textButton view-leaderboards hidden"
       href="/leaderboards"
       onclick="this.blur()"
       router-link
@@ -98,6 +104,20 @@
       </div>
       <span class="label">Leaderboards</span>
     </a>
+    <button
+      type="button"
+      class="textButton leaderboardsHidden"
+      aria-disabled="true"
+      aria-label="Leaderboards are hidden until the 2026 marathon concludes."
+      data-balloon-pos="down"
+      data-balloon-length="medium"
+      onclick="this.blur()"
+    >
+      <div class="icon">
+        <i class="fas fa-fw fa-crown"></i>
+      </div>
+      <span class="label">Leaderboards</span>
+    </button>
     <div>
       <a
         class="textButton view-about"
@@ -172,12 +192,11 @@
       </div>
     </a> -->
     <div></div>
-    <button class="text showAlerts" onclick="this.blur()">
+    <button class="text showAlerts" onclick="this.blur()" title="announcements">
       <div class="icon">
         <i class="fas fa-fw fa-bell"></i>
       </div>
       <!-- <span class="label">Alerts</span> -->
-      <div class="notificationBubble hidden"></div>
     </button>
     <a
       class="textButton view-login"

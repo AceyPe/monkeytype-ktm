@@ -121,3 +121,26 @@
     background-position: 0% 50%;
   }
 }
+
+// colors moving across the practice page "Marathon started" button
+@keyframes marathonCalloutColors {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+// a soft glow around the practice page "Marathon started" button
+@keyframes marathonCalloutPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--main-color) 55%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 0.3rem
+      color-mix(in srgb, var(--main-color) 0%, transparent);
+  }
+}

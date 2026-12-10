@@ -14,7 +14,7 @@ import {
 import MonkeyError from "./error";
 import { Mode, Mode2 } from "@monkeytype/schemas/shared";
 import { getCurrentDayTimestamp } from "@monkeytype/util/date-and-time";
-import { getUsersCollection } from "../dal/user";
+import { DBUser, getUsersCollection } from "../dal/user";
 import {
   applyRankScopeToEntries,
   getRegionCodeFromGeocode,
@@ -451,3 +451,13 @@ export function getDailyLeaderboard(
 export const __testing = {
   namespace: dailyLeaderboardNamespace,
 };
+
+/** Name shown on the daily leaderboard: full name, else username, else uid. */
+export function getLeaderboardDisplayName(
+  user: Pick<DBUser, "uid" | "name" | "firstName" | "lastName">,
+): string {
+  const fullName = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
+  if (fullName !== "") return fullName;
+  if (user.name !== undefined && user.name !== "") return user.name;
+  return user.uid;
+}

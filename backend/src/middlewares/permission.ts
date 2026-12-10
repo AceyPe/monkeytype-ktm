@@ -1,7 +1,7 @@
 import MonkeyError from "../utils/error";
 import type { Response, NextFunction } from "express";
 import { DBUser, getPartialUser } from "../dal/user";
-import { isAdmin } from "../dal/admin-uids";
+import { canManageMiniContests, isAdmin } from "../dal/admin-uids";
 import { TsRestRequestHandler } from "@ts-rest/express";
 import {
   EndpointMetadata,
@@ -52,6 +52,15 @@ const permissionChecks: Record<PermissionId, PermissionCheck> = {
       await checkIfUserIsAdmin(
         req.ctx.decodedToken,
         metadata?.authenticationOptions,
+      ),
+  },
+  miniContestManager: {
+    type: "request",
+    criteria: async (req, metadata) =>
+      await checkIfUserIsAdmin(
+        req.ctx.decodedToken,
+        metadata?.authenticationOptions,
+        canManageMiniContests,
       ),
   },
   quoteMod: buildUserPermission(
@@ -147,11 +156,12 @@ function getRequiredPermissionIds(
 async function checkIfUserIsAdmin(
   decodedToken: DecodedToken | undefined,
   options: RequestAuthenticationOptions | undefined,
+  check: (uid: string) => Promise<boolean> = isAdmin,
 ): Promise<boolean> {
   if (decodedToken === undefined) return false;
   if (options?.isPublicOnDev && isDevEnvironment()) return true;
 
-  return await isAdmin(decodedToken.uid);
+  return await check(decodedToken.uid);
 }
 
 type CheckResult =

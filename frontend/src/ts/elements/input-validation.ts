@@ -122,13 +122,13 @@ export function createInputEventHandler<T>(
     if (callIsValid === undefined) {
       callback({ status: "success" });
       //call original handler if defined
-      originalInput.oninput?.(e);
+      originalInput.oninput?.(e as InputEvent);
       return;
     }
 
     await callIsValid(originalInput, currentValue, checkValue as T);
     //call original handler if defined
-    originalInput.oninput?.(e);
+    originalInput.oninput?.(e as InputEvent);
   };
 }
 
