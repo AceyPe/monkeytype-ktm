@@ -83,6 +83,9 @@ type KeypressTimings = {
   };
   duration: {
     array: number[];
+    // KeyboardEvent.code of each keydown, index-aligned with array.
+    // Sent to the server so the anticheat can rebuild the keystroke timeline.
+    codes: string[];
   };
 };
 
@@ -225,6 +228,7 @@ export let keypressTimings: KeypressTimings = {
   },
   duration: {
     array: [],
+    codes: [],
   },
 };
 export let keyOverlap = {
@@ -419,6 +423,9 @@ export function recordKeydownTime(now: number, event: KeyboardEvent): void {
     index: keypressTimings.duration.array.length,
   };
   keypressTimings.duration.array.push(0);
+  keypressTimings.duration.codes.push(
+    key.startsWith("NoCode") ? "NoCode" : key,
+  );
 
   updateOverlap(keyDownData[key]?.timestamp as number);
 
@@ -472,6 +479,7 @@ export function resetKeypressTimings(): void {
     },
     duration: {
       array: [],
+      codes: [],
     },
   };
   keyOverlap = {
@@ -491,6 +499,7 @@ export function resetKeypressTimings(): void {
       },
       duration: {
         array: [0],
+        codes: [lastKey.startsWith("NoCode") ? "NoCode" : lastKey],
       },
     };
     keyDownData[lastKey] = {

@@ -406,6 +406,16 @@ export const GetStreakResponseSchema =
   responseWithNullableData(UserStreakSchema);
 export type GetStreakResponse = z.infer<typeof GetStreakResponseSchema>;
 
+export const GetReviewStatusResponseSchema = responseWithData(
+  z.object({
+    /** some of the user's attempts are held off the leaderboards for review */
+    underReview: z.boolean(),
+  }),
+);
+export type GetReviewStatusResponse = z.infer<
+  typeof GetReviewStatusResponseSchema
+>;
+
 export const GetFriendsResponseSchema = responseWithData(z.array(FriendSchema));
 export type GetFriendsResponse = z.infer<typeof GetFriendsResponseSchema>;
 
@@ -1173,6 +1183,19 @@ export const usersContract = c.router(
       metadata: meta({
         authenticationOptions: { acceptApeKeys: true },
         rateLimit: "userStreak",
+      }),
+    },
+    getReviewStatus: {
+      summary: "get review status",
+      description:
+        "Whether some of the current user's attempts are held off the leaderboards for review",
+      method: "GET",
+      path: "/reviewStatus",
+      responses: {
+        200: GetReviewStatusResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userReviewStatus",
       }),
     },
     getFriends: {

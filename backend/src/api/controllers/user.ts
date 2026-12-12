@@ -1,3 +1,4 @@
+import * as Anticheat from "../../anticheat/index";
 import * as UserDAL from "../../dal/user";
 import MonkeyError from "../../utils/error"; // getErrorMessage,
 import { MonkeyResponse } from "../../utils/monkey-response";
@@ -68,6 +69,7 @@ import {
   GetProfileResponse,
   GetStatsResponse,
   GetStreakResponse,
+  GetReviewStatusResponse,
   GetTagsResponse,
   GetTestActivityResponse,
   GetUserInboxResponse,
@@ -775,6 +777,7 @@ type RelevantUserInfo = Omit<
   | "ips"
   | "testActivity"
   | "suspicious"
+  | "anticheat"
 >;
 
 function getRelevantUserInfo(user: UserDAL.DBUser): RelevantUserInfo {
@@ -790,6 +793,7 @@ function getRelevantUserInfo(user: UserDAL.DBUser): RelevantUserInfo {
     "ips",
     "testActivity",
     "suspicious",
+    "anticheat",
   ]) as RelevantUserInfo;
 }
 
@@ -1675,6 +1679,23 @@ export async function getStreak(
   const user = await UserDAL.getPartialUser(uid, "streak", ["streak"]);
 
   return new MonkeyResponse("Streak data retrieved", user.streak ?? null);
+}
+
+/**
+ * Whether some of the user's attempts are held off the leaderboards, so the
+ * leaderboard page can tell them. Says nothing about why.
+ */
+export async function getReviewStatus(
+  req: MonkeyRequest,
+): Promise<GetReviewStatusResponse> {
+  const { uid } = req.ctx.decodedToken;
+  const user = await UserDAL.getPartialUser(uid, "review status", [
+    "anticheat",
+  ]);
+  const underReview =
+    user.anticheat?.flagged === true ||
+    (await Anticheat.countPendingAttempts(uid)) > 0;
+  return new MonkeyResponse("Review status retrieved", { underReview });
 }
 
 export async function getFriends(

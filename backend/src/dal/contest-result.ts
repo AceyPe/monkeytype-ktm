@@ -14,6 +14,7 @@ import {
   RankSortOptions,
 } from "../utils/geocode-rank-scope";
 import { getSelectedBadgeId, getUsersCollection } from "./user";
+import { contestBanKey, getBannedUids } from "../anticheat/leaderboard-bans";
 
 export type DBContestResult = DBResult & {
   contestId: string;
@@ -138,18 +139,17 @@ export async function getContestLeaderboard(
 ): Promise<{ entries: LeaderboardEntry[]; count: number }> {
   await ensureIndexes();
 
-  const results = await getContestResultsCollection()
+  const allResults = await getContestResultsCollection()
     .find({ contestId })
     .toArray();
-  results.sort(compareContestLeaderboardResults);
 
-  if (results.length === 0) {
+  if (allResults.length === 0) {
     return { entries: [], count: 0 };
   }
 
   const users = await getUsersCollection()
     .find(
-      { uid: { $in: results.map((it) => it.uid) } },
+      { uid: { $in: allResults.map((it) => it.uid) } },
       {
         projection: {
           uid: 1,
@@ -157,12 +157,24 @@ export async function getContestLeaderboard(
           lastName: 1,
           geocode: 1,
           "inventory.badges": 1,
+          "anticheat.flagged": 1,
         },
       },
     )
     .toArray();
 
   const usersByUid = new Map(users.map((user) => [user.uid, user]));
+
+  // flagged by the anticheat: results stay stored for review, but are not
+  // ranked, so nobody below them loses a place
+  // and users an admin banned from this contest's leaderboard
+  const banned = new Set(await getBannedUids(contestBanKey(contestId)));
+  const results = allResults.filter(
+    (result) =>
+      usersByUid.get(result.uid)?.anticheat?.flagged !== true &&
+      !banned.has(result.uid),
+  );
+  results.sort(compareContestLeaderboardResults);
 
   const regionCounter = new Map<string, number>();
   const sectionCounter = new Map<string, number>();

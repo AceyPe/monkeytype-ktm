@@ -478,6 +478,9 @@ export async function update(
           banned: {
             $ne: true,
           },
+          "anticheat.flagged": {
+            $ne: true,
+          },
           lbOptOut: {
             $ne: true,
           },

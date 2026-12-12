@@ -112,6 +112,35 @@ export const ResultMinifiedSchema = ResultSchema.omit({
 });
 export type ResultMinified = z.infer<typeof ResultMinifiedSchema>;
 
+export const ReplayActionSchema = z.enum([
+  "correctLetter",
+  "incorrectLetter",
+  "backWord",
+  "submitCorrectWord",
+  "submitErrorWord",
+  "setLetterIndex",
+]);
+export type ReplayAction = z.infer<typeof ReplayActionSchema>;
+
+/** The test's replay: the words and every typing action, in ms from the start. */
+export const ReplaySchema = z
+  .object({
+    words: z.array(z.string().max(100)).max(2000),
+    events: z
+      .array(
+        z
+          .object({
+            action: ReplayActionSchema,
+            value: z.string().max(10).or(z.number().int()).optional(),
+            time: z.number().nonnegative(),
+          })
+          .strict(),
+      )
+      .max(10000),
+  })
+  .strict();
+export type Replay = z.infer<typeof ReplaySchema>;
+
 export const CompletedEventSchema = ResultBaseSchema.required({
   restartCount: true,
   incompleteTestSeconds: true,
@@ -133,6 +162,17 @@ export const CompletedEventSchema = ResultBaseSchema.required({
     hash: token().max(100),
     keyDuration: z.array(z.number().nonnegative()).or(z.literal("toolong")),
     keySpacing: z.array(z.number().nonnegative()).or(z.literal("toolong")),
+    // physical key (KeyboardEvent.code) of each keydown, index-aligned with
+    // keyDuration. Used by the server-side anticheat to rebuild the keystroke
+    // timeline (rollover, bigram rhythm, hand/finger effects).
+    keyCodes: z
+      .array(z.string().max(24))
+      .max(6000)
+      .or(z.literal("toolong"))
+      .optional(),
+    // what the user typed, for admins reviewing a held result (see
+    // ReplaySchema); never stored with ordinary results
+    replay: ReplaySchema.optional(),
     keyOverlap: z.number().nonnegative(),
     lastKeyToEnd: z.number().nonnegative(),
     startToFirstKey: z.number().nonnegative(),
@@ -163,6 +203,8 @@ export type XpBreakdown = z.infer<typeof XpBreakdownSchema>;
 export const PostResultResponseSchema = z.object({
   insertedId: IdSchema,
   isPb: z.boolean(),
+  /** held off the leaderboards (and personal bests) until an admin reviews it */
+  underReview: z.boolean().optional(),
   tagPbs: z.array(IdSchema),
   dailyLeaderboardRank: z.number().int().nonnegative().optional(),
   weeklyXpLeaderboardRank: z.number().int().nonnegative().optional(),

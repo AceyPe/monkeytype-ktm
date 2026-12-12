@@ -143,3 +143,11 @@ export async function getResults(
   if (results === undefined) throw new MonkeyError(404, "Result not found");
   return results.map(replaceLegacyValues);
 }
+
+/** Sets isPb on a stored result (a held attempt that became a PB once accepted). */
+export async function markResultAsPb(uid: string, id: string): Promise<void> {
+  await getResultCollection().updateOne(
+    { uid, _id: new ObjectId(id) },
+    { $set: { isPb: true } },
+  );
+}

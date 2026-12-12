@@ -1,4 +1,6 @@
 import * as Notifications from "../elements/notifications";
+import { decoyGapsHtml } from "./word-decoys";
+import * as FontCipher from "../contest/font-cipher";
 import * as ThemeColors from "../elements/theme-colors";
 import Config, * as UpdateConfig from "../config";
 import * as TestWords from "./test-words";
@@ -413,7 +415,12 @@ function buildWordHTML(word: string, wordIndex: number): string {
 
   const funbox = findSingleActiveFunboxWithFunction("getWordHtml");
   const chars = Strings.splitIntoCharacters(word);
-  for (const char of chars) {
+  // hidden letters spelling a different word: breaks copy-the-words bots
+  const decoys = funbox
+    ? []
+    : decoyGapsHtml(word, chars.length, TestWords.words.get());
+  for (const [i, char] of chars.entries()) {
+    retval += decoys[i] ?? "";
     if (funbox) {
       retval += funbox.functions.getWordHtml(char, true);
     } else if (char === "\t") {
@@ -422,10 +429,10 @@ function buildWordHTML(word: string, wordIndex: number): string {
       newlineafter = true;
       retval += `<letter class='nlChar'><i class="fas fa-level-down-alt fa-rotate-90 fa-fw"></i></letter>`;
     } else {
-      retval += "<letter>" + char + "</letter>";
+      retval += "<letter>" + FontCipher.encode(char) + "</letter>";
     }
   }
-  retval += "</div>";
+  retval += (decoys[chars.length] ?? "") + "</div>";
   if (newlineafter)
     retval +=
       "<div class='beforeNewline'></div><div class='newline'></div><div class='afterNewline'></div>";
@@ -728,7 +735,7 @@ export async function updateActiveWordLetters(
         newlineafter = true;
         ret += `<letter class='nlChar correct' style="opacity: 0"><i class="fas fa-level-down-alt fa-rotate-90 fa-fw"></i></letter>`;
       } else {
-        ret += `<letter class="correct">${char}</letter>`;
+        ret += `<letter class="correct">${FontCipher.encode(char)}</letter>`;
       }
     }
     if (TestInput.input.current === "" && CompositionState.getData() === "") {
@@ -737,7 +744,7 @@ export async function updateActiveWordLetters(
 
     const compositionData = CompositionState.getData();
     for (const char of compositionData) {
-      ret += `<letter class="dead">${char}</letter>`;
+      ret += `<letter class="dead">${FontCipher.encode(char)}</letter>`;
     }
   } else {
     const funbox = findSingleActiveFunboxWithFunction("getWordHtml");
@@ -761,6 +768,8 @@ export async function updateActiveWordLetters(
       } else if (currentLetter === "\n") {
         nlChar = "nlChar";
         currentLetter = `<i class="fas fa-level-down-alt fa-rotate-90 fa-fw"></i>`;
+      } else if (currentLetter !== undefined) {
+        currentLetter = FontCipher.encode(currentLetter);
       }
 
       if (charCorrect) {
@@ -773,6 +782,8 @@ export async function updateActiveWordLetters(
           letter = "<i class='fas fa-long-arrow-alt-right fa-fw'></i>";
         } else if (letter === "\n") {
           letter = "<i class='fas fa-level-down-alt fa-rotate-90 fa-fw'></i>";
+        } else if (letter !== undefined) {
+          letter = FontCipher.encode(letter);
         }
         ret += `<letter class="incorrect extra ${tabChar}${nlChar}">${letter}</letter>`;
       } else {
@@ -781,7 +792,7 @@ export async function updateActiveWordLetters(
           (Config.indicateTypos === "replace" || Config.indicateTypos === "both"
             ? inputChars[i] === " "
               ? "_"
-              : inputChars[i]
+              : FontCipher.encode(inputChars[i] as string)
             : currentLetter) +
           "</letter>";
         if (
@@ -809,7 +820,7 @@ export async function updateActiveWordLetters(
         charToShow = compositionChar === " " ? "_" : compositionChar;
       }
 
-      ret += `<letter class="dead">${charToShow}</letter>`;
+      ret += `<letter class="dead">${FontCipher.encode(String(charToShow))}</letter>`;
     }
 
     for (
@@ -825,7 +836,8 @@ export async function updateActiveWordLetters(
       } else if (currentLetter === "\n") {
         ret += `<letter class='nlChar'><i class="fas fa-level-down-alt fa-rotate-90 fa-fw"></i></letter>`;
       } else {
-        ret += `<letter>` + currentLetter + "</letter>";
+        ret +=
+          `<letter>` + FontCipher.encode(String(currentLetter)) + "</letter>";
       }
     }
   }
@@ -1535,7 +1547,7 @@ export function highlightBadWord(index: number): void {
 }
 
 export function highlightAllLettersAsCorrect(wordIndex: number): void {
-  const letters = getWordElement(wordIndex)?.children;
+  const letters = getWordElement(wordIndex)?.querySelectorAll("letter");
   for (const letter of letters ?? []) {
     letter.classList.add("correct");
   }

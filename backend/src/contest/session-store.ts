@@ -8,6 +8,8 @@ import {
   getWordChunk,
   type ContentTrace,
 } from "@monkeytype/test-content";
+import { maskWords } from "@monkeytype/util/word-mask";
+import { randomBytes } from "node:crypto";
 import { config } from "./config";
 
 export type ContestSession = {
@@ -15,6 +17,8 @@ export type ContestSession = {
   userId: string;
   channelId: string;
   trace: ContentTrace;
+  /** Per-session seed the word chunks are masked with (see word-mask). */
+  wordSeed: string;
   validator: ContestValidatorState;
   createdAt: number;
   finished: boolean;
@@ -51,6 +55,7 @@ export function createSession(userId: string): ContestSession {
     userId,
     channelId: `contest-${traceId}`,
     trace,
+    wordSeed: randomBytes(16).toString("base64url"),
     validator: createValidatorState(trace.words),
     createdAt: Date.now(),
     finished: false,
@@ -69,10 +74,21 @@ export function getWordChunkForSession(
   traceId: string,
   userId: string,
   chunkIndex: number,
-): ReturnType<typeof getWordChunk> | null {
+): {
+  chunkIndex: number;
+  data: string;
+  totalWords: number;
+  hasMore: boolean;
+} | null {
   const session = getSession(traceId);
   if (session === undefined || session.userId !== userId) return null;
-  return getWordChunk(session.trace, chunkIndex, config.chunkSize);
+  const { words, ...rest } = getWordChunk(
+    session.trace,
+    chunkIndex,
+    config.chunkSize,
+  );
+  // masked so the words can't be read from the network tab / raw JSON
+  return { ...rest, data: maskWords(words, session.wordSeed, chunkIndex) };
 }
 
 export function processKeystroke(

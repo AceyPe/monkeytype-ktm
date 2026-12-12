@@ -2,6 +2,7 @@ import config from "../config";
 import * as Sound from "../controllers/sound-controller";
 import * as TestInput from "./test-input";
 import * as Arrays from "../utils/arrays";
+import type { Replay as UploadedReplay } from "@monkeytype/schemas/results";
 
 type ReplayAction =
   | "correctLetter"
@@ -310,6 +311,33 @@ function playReplay(): void {
   );
 }
 
+/**
+ * The replay as sent with a result (admins review it for held attempts):
+ * only the words reached, no empty values (so the result hash matches on
+ * the server), times rounded to 0.1 ms. Undefined when nothing was typed.
+ */
+function getReplayForUpload(): UploadedReplay | undefined {
+  if (replayData.length === 0) return undefined;
+  let wordIndex = 0;
+  let furthest = 0;
+  const events = replayData.map((item) => {
+    if (
+      item.action === "submitCorrectWord" ||
+      item.action === "submitErrorWord"
+    ) {
+      wordIndex++;
+    } else if (item.action === "backWord") {
+      wordIndex--;
+    }
+    furthest = Math.max(furthest, wordIndex);
+    const time = Math.max(0, Math.round(item.time * 10) / 10);
+    return item.value === undefined
+      ? { action: item.action, time }
+      : { action: item.action, value: item.value, time };
+  });
+  return { words: wordsList.slice(0, furthest + 1), events };
+}
+
 function getReplayExport(): string {
   return JSON.stringify({
     replayData: replayData,
@@ -351,4 +379,5 @@ export {
   addReplayEvent,
   replayGetWordsList,
   getReplayExport,
+  getReplayForUpload,
 };

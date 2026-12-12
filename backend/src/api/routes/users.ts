@@ -178,6 +178,9 @@ export default s.router(usersContract, {
   getStreak: {
     handler: async (r) => callController(UserController.getStreak)(r),
   },
+  getReviewStatus: {
+    handler: async (r) => callController(UserController.getReviewStatus)(r),
+  },
   getFriends: {
     handler: async (r) => callController(UserController.getFriends)(r),
   },

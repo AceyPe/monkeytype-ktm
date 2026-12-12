@@ -54,6 +54,7 @@ import * as DashboardBatchNotes from "../elements/dashboard-batch-notes";
 import * as ContestRegisteredUsersModal from "../modals/contest-registered-users";
 import * as DashboardBadges from "../elements/dashboard-badges";
 import * as DashboardSeo from "../elements/dashboard-seo";
+import * as DashboardAnticheat from "../elements/dashboard-anticheat";
 import * as DashboardAccess from "../states/dashboard-access";
 import { csvFileName, downloadCsv } from "../utils/csv";
 
@@ -67,6 +68,7 @@ const DashboardSectionSchema = z.enum([
   "batch-notes",
   "badges",
   "seo",
+  "anticheat",
 ]);
 type DashboardSection = z.infer<typeof DashboardSectionSchema>;
 type ContestKind = ContestLeaderboardModal.ContestKind;
@@ -930,6 +932,9 @@ function updateContent(): void {
     .find(".badgesPanel")
     .toggleClass("hidden", state.section !== "badges");
   pageElement.find(".seoPanel").toggleClass("hidden", state.section !== "seo");
+  pageElement
+    .find(".anticheatPanel")
+    .toggleClass("hidden", state.section !== "anticheat");
 
   // these panels render themselves, see elements/dashboard-faq,
   // elements/dashboard-announcements, elements/dashboard-batch-notes,
@@ -939,7 +944,8 @@ function updateContent(): void {
     state.section === "announcements" ||
     state.section === "batch-notes" ||
     state.section === "badges" ||
-    state.section === "seo"
+    state.section === "seo" ||
+    state.section === "anticheat"
   ) {
     return;
   }
@@ -1722,6 +1728,9 @@ pageElement.on("click", ".sectionButtons button", function () {
   if (section === "seo") {
     void DashboardSeo.load();
   }
+  if (section === "anticheat") {
+    void DashboardAnticheat.load();
+  }
 });
 
 pageElement.on("change", ".analyticsRange", function () {
@@ -2140,6 +2149,11 @@ export const page = new PageWithUrlParams({
 
     if (state.section === "seo") {
       await DashboardSeo.load();
+      return;
+    }
+
+    if (state.section === "anticheat") {
+      await DashboardAnticheat.load();
       return;
     }
 

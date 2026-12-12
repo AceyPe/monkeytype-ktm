@@ -30,6 +30,7 @@ import * as TestTimer from "./test-timer";
 import * as OutOfFocus from "./out-of-focus";
 import * as AccountButton from "../elements/account-button";
 import * as DB from "../db";
+import { notifyUnderReview } from "../elements/review-notice";
 import * as Replay from "./replay";
 import * as TodayTracker from "./today-tracker";
 import * as ChallengeContoller from "../controllers/challenge-controller";
@@ -995,6 +996,7 @@ function buildCompletedEvent(
     tags: activeTagsIds,
     keySpacing: TestInput.keypressTimings.spacing.array,
     keyDuration: TestInput.keypressTimings.duration.array,
+    keyCodes: TestInput.keypressTimings.duration.codes,
     keyOverlap: Numbers.roundTo2(TestInput.keyOverlap.total),
     lastKeyToEnd: lkte,
     startToFirstKey: stfk,
@@ -1322,6 +1324,7 @@ export async function finish(difficultyFailed = false): Promise<void> {
     completedEvent.chartData = "toolong";
     completedEvent.keySpacing = "toolong";
     completedEvent.keyDuration = "toolong";
+    completedEvent.keyCodes = "toolong";
   }
 
   if (
@@ -1376,6 +1379,13 @@ export async function finish(difficultyFailed = false): Promise<void> {
   if (!completedEvent.bailedOut) {
     const challenge = ChallengeContoller.verify(completedEvent);
     if (challenge !== null) completedEvent.challenge = challenge;
+  }
+
+  // for admins if the anticheat holds this result for review; long tests
+  // carry no key data either (see "toolong" above)
+  if (completedEvent.testDuration <= 122) {
+    const replay = Replay.getReplayForUpload();
+    if (replay !== undefined) completedEvent.replay = replay;
   }
 
   completedEvent.hash = objectHash(completedEvent);
@@ -1445,7 +1455,8 @@ async function saveContestResult(
   }
 
   const data = response.body.data;
-  ContestBestScore.update(data.best);
+  if (data.best !== null) ContestBestScore.update(data.best);
+  if (data.underReview === true) notifyUnderReview();
 
   $("#retrySavingResultButton").addClass("hidden");
 
@@ -1510,6 +1521,7 @@ async function saveResult(
   }
 
   const data = response.body.data;
+  if (data.underReview === true) notifyUnderReview();
   $("#result .stats .tags .editTagsButton").attr(
     "data-result-id",
     data.insertedId,

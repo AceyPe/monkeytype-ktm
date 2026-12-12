@@ -40,7 +40,8 @@ const result = {
   afkDuration: 5,
   bailedOut: false,
   blindMode: false,
-  charStats: [100, 2, 3, 5],
+  // 400 correct chars in 60s = 80 wpm (the anticheat rejects wpm the chars can't support)
+  charStats: [400, 2, 3, 5],
   chartData: { wpm: [1, 2, 3], burst: [50, 55, 56], err: [0, 2, 0] },
   consistency: 23.5,
   difficulty: "normal",
