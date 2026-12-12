@@ -328,6 +328,20 @@
               <div class="badgePicker">
                 <div class="badgePickerHeader"><span>background</span></div>
                 <div class="badgeSwatches" data-field="background"></div>
+                <div class="badgeGradientBuilder">
+                  <span class="badgeGradientLabel">custom gradient</span>
+                  <div class="badgeGradientStops"></div>
+                  <div class="badgeGradientAngles" role="radiogroup"></div>
+                  <button type="button" class="textButton badgeGradientApply">
+                    <i class="fas fa-fill-drip"></i>
+                    use gradient
+                  </button>
+                </div>
+              </div>
+              <div class="badgePicker">
+                <div class="badgePickerHeader"><span>animation</span></div>
+                <div class="badgeAnimationOptions" role="radiogroup"></div>
+                <div class="badgeAnimationHint"></div>
               </div>
               <label class="checkbox badgeKeepStyleRow hidden">
                 <input type="checkbox" class="badgeKeepStyle" checked />
@@ -417,6 +431,14 @@
               <option value="">All statuses</option>
             </select>
           </div>
+          <button
+            type="button"
+            class="exportUsersButton"
+            title="Download every user (ignores the search and filters) as a .csv file"
+          >
+            <i class="fas fa-file-csv"></i>
+            export all
+          </button>
         </div>
         <div class="usersTableCount hidden"></div>
         <div class="usersList"></div>

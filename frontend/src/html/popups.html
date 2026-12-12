@@ -1667,13 +1667,24 @@
         <div class="title contestRegisteredUsersTitle">Registered users</div>
         <div class="contestRegisteredUsersCount">-</div>
       </div>
-      <button
-        type="button"
-        class="textButton contestRegisteredUsersCloseButton"
-        aria-label="Close"
-      >
-        <i class="fas fa-times"></i>
-      </button>
+      <div class="contestRegisteredUsersHeaderButtons">
+        <button
+          type="button"
+          class="contestRegisteredUsersExportButton"
+          title="Download every registered user as a .csv file"
+          disabled
+        >
+          <i class="fas fa-file-csv"></i>
+          export all
+        </button>
+        <button
+          type="button"
+          class="textButton contestRegisteredUsersCloseButton"
+          aria-label="Close"
+        >
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
     </div>
     <div class="loading hidden">
       <i class="fas fa-circle-notch fa-spin"></i>

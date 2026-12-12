@@ -172,6 +172,40 @@ export const BADGE_BACKGROUNDS: BadgeSwatch[] = [
   },
 ];
 
+/**
+ * Simple background animations admins can pick. The keyframes live in the
+ * frontend (styles/animations.scss), see badge-controller for the styles.
+ */
+export const BADGE_ANIMATIONS = [
+  {
+    value: "shimmer",
+    name: "shimmer",
+    description: "slides a gradient back and forth",
+  },
+  {
+    value: "rainbow",
+    name: "rainbow",
+    description: "cycles through rainbow colours, replaces the background",
+  },
+  {
+    value: "hue",
+    name: "colour shift",
+    description: "slowly shifts the hue of the background",
+  },
+  {
+    value: "pulse",
+    name: "pulse",
+    description: "gently glows brighter and back",
+  },
+] as const;
+export const BadgeAnimationSchema = z.enum([
+  "shimmer",
+  "rainbow",
+  "hue",
+  "pulse",
+]);
+export type BadgeAnimation = z.infer<typeof BadgeAnimationSchema>;
+
 export const BadgeDefinitionSchema = z.object({
   id: BadgeIdSchema,
   name: z.string().trim().min(1).max(40),
@@ -186,6 +220,7 @@ export const BadgeDefinitionSchema = z.object({
   /** text colour */
   color: CssValueSchema.optional(),
   background: CssValueSchema.optional(),
+  animation: BadgeAnimationSchema.optional(),
   /** animated styles of the built-in badges, cannot be set through the api */
   customStyle: z.string().max(500).optional(),
 });

@@ -4,6 +4,7 @@ import * as BadgeController from "../controllers/badge-controller";
 import { SimpleModal } from "../utils/simple-modal";
 import { escapeHtml } from "../utils/contest-marathon";
 import {
+  BADGE_ANIMATIONS,
   BADGE_BACKGROUNDS,
   BADGE_ICONS,
   BADGE_TEXT_COLORS,
@@ -26,6 +27,65 @@ const swatchesByField: Record<ColorField, BadgeSwatch[]> = {
 
 const panel = (): JQuery => $(".page.pageDashboard .badgesPanel");
 
+type GradientStop = "from" | "via" | "to";
+type Gradient = Record<GradientStop, string> & {
+  useVia: boolean;
+  angle: number;
+};
+
+const DEFAULT_GRADIENT: Gradient = {
+  from: "#72963e",
+  via: "#e2b714",
+  to: "#00222b",
+  useVia: false,
+  angle: 135,
+};
+
+const GRADIENT_ANGLES = [
+  { angle: 0, arrow: "↑", name: "to top" },
+  { angle: 45, arrow: "↗", name: "to top right" },
+  { angle: 90, arrow: "→", name: "to right" },
+  { angle: 135, arrow: "↘", name: "to bottom right" },
+  { angle: 180, arrow: "↓", name: "to bottom" },
+  { angle: 225, arrow: "↙", name: "to bottom left" },
+  { angle: 270, arrow: "←", name: "to left" },
+  { angle: 315, arrow: "↖", name: "to top left" },
+] as const;
+
+function buildGradient(gradient: Gradient): string {
+  const stops = gradient.useVia
+    ? `${gradient.from} 0%, ${gradient.via} 50%, ${gradient.to} 100%`
+    : `${gradient.from} 0%, ${gradient.to} 100%`;
+  return `linear-gradient(${gradient.angle}deg, ${stops})`;
+}
+
+/** reads back gradients made by the builder (and the preset ones) */
+function parseGradient(value: string | undefined): Gradient | undefined {
+  const hex = "(#[0-9a-f]{6})";
+  const match = value
+    ?.trim()
+    .match(
+      new RegExp(
+        `^linear-gradient\\(\\s*(\\d{1,3})deg\\s*,\\s*${hex}\\s+0%\\s*,\\s*${hex}\\s+(50|100)%\\s*(?:,\\s*${hex}\\s+100%\\s*)?\\)$`,
+        "i",
+      ),
+    );
+  if (match === null || match === undefined) return undefined;
+  const [, angle, from, second, secondAt, third] = match;
+  if (angle === undefined || from === undefined || second === undefined) {
+    return undefined;
+  }
+  // a middle stop needs a last one, and two stops need the last at 100%
+  if ((secondAt === "50") !== (third !== undefined)) return undefined;
+  return {
+    angle: Number(angle) % 360,
+    from: from.toLowerCase(),
+    via: third !== undefined ? second.toLowerCase() : DEFAULT_GRADIENT.via,
+    to: (third ?? second).toLowerCase(),
+    useVia: third !== undefined,
+  };
+}
+
 const state = {
   loading: false,
   error: undefined as string | undefined,
@@ -38,8 +98,10 @@ const state = {
   users: null as AdminUserListItem[] | null,
   /** uids with a grant or remove request in flight */
   pending: new Set<string>(),
-  /** icon and colours picked in the form, undefined means the default */
-  picked: {} as Pick<BadgeInput, "icon" | ColorField>,
+  /** icon, colours and animation picked in the form, undefined means the default */
+  picked: {} as Pick<BadgeInput, "icon" | ColorField | "animation">,
+  /** the custom gradient builder */
+  gradient: { ...DEFAULT_GRADIENT } as Gradient,
 };
 
 let requestId = 0;
@@ -197,10 +259,104 @@ function renderSwatches(field: ColorField): void {
   panel().find(`.badgeSwatches[data-field="${field}"]`).html(html.join(""));
 }
 
+function renderGradientBuilder(): void {
+  const el = panel();
+  const gradient = state.gradient;
+
+  const stop = (
+    key: GradientStop,
+    label: string,
+  ): string => `<label class="badgeSwatch custom" aria-label="${label}" data-balloon-pos="up">
+      <span style="background: ${escapeHtml(gradient[key])}"></span>
+      <input type="color" class="badgeGradientColor" data-stop="${key}" value="${escapeHtml(gradient[key])}" />
+    </label>`;
+
+  el.find(".badgeGradientStops").html(
+    [
+      stop("from", "start colour"),
+      gradient.useVia ? stop("via", "middle colour") : "",
+      stop("to", "end colour"),
+      `<button type="button" class="textButton badgeGradientStopToggle">
+        <i class="fas fa-${gradient.useVia ? "minus" : "plus"}"></i>
+        middle
+      </button>`,
+    ].join(""),
+  );
+
+  el.find(".badgeGradientAngles").html(
+    GRADIENT_ANGLES.map(
+      (it) =>
+        `<button type="button" class="badgeGradientAngle ${it.angle === gradient.angle ? "active" : ""}" data-angle="${it.angle}" role="radio" aria-checked="${it.angle === gradient.angle}" aria-label="${it.name}" data-balloon-pos="up">${it.arrow}</button>`,
+    ).join(""),
+  );
+
+  updateGradientApplyState();
+}
+
+function updateGradientApplyState(): void {
+  panel()
+    .find(".badgeGradientApply")
+    .toggleClass(
+      "active",
+      state.picked.background === buildGradient(state.gradient),
+    );
+}
+
+function applyGradient(): void {
+  state.picked.background = buildGradient(state.gradient);
+  renderSwatches("background");
+  updateGradientApplyState();
+  updatePreview();
+}
+
+function renderAnimationOptions(): void {
+  const current = state.picked.animation;
+  const option = (
+    value: string,
+    name: string,
+    description: string,
+    active: boolean,
+  ): string =>
+    `<button type="button" class="badgeAnimationOption ${active ? "active" : ""}" data-animation="${value}" role="radio" aria-checked="${active}" aria-label="${escapeHtml(description)}" data-balloon-pos="up">${escapeHtml(name)}</button>`;
+
+  panel()
+    .find(".badgeAnimationOptions")
+    .html(
+      [
+        option("", "none", "no animation", current === undefined),
+        ...BADGE_ANIMATIONS.map((it) =>
+          option(it.value, it.name, it.description, it.value === current),
+        ),
+      ].join(""),
+    );
+}
+
+function renderAnimationHint(): void {
+  const el = panel();
+  const animation = state.picked.animation;
+  const keepStyle =
+    el.find(".badgeKeepStyle").is(":checked") &&
+    getSelectedBadge()?.customStyle !== undefined;
+
+  let hint = "";
+  if (keepStyle && animation !== undefined) {
+    hint =
+      "The built-in animated style is kept and overrides this animation, untick it below to use yours.";
+  } else if (
+    animation === "shimmer" &&
+    !(state.picked.background ?? "").startsWith("linear-gradient")
+  ) {
+    hint = "Shimmer only shows on a gradient background.";
+  }
+  el.find(".badgeAnimationHint").text(hint);
+}
+
 function renderPickers(): void {
   renderIconGrid();
   renderSwatches("color");
   renderSwatches("background");
+  renderGradientBuilder();
+  renderAnimationOptions();
 }
 
 function updatePreview(): void {
@@ -221,12 +377,15 @@ function updatePreview(): void {
         icon: values.icon,
         color: values.color,
         background: values.background,
+        animation: values.animation,
         customStyle: keepStyle ? existing?.customStyle : undefined,
       },
       false,
       true,
     ),
   );
+  renderAnimationHint();
+  updateGradientApplyState();
 }
 
 function setFormValues(badge: BadgeDefinition | undefined): void {
@@ -238,7 +397,9 @@ function setFormValues(badge: BadgeDefinition | undefined): void {
     icon: badge?.icon as BadgeInput["icon"],
     color: badge?.color,
     background: badge?.background,
+    animation: badge?.animation,
   };
+  state.gradient = parseGradient(badge?.background) ?? { ...DEFAULT_GRADIENT };
   renderPickers();
   el.find(".badgeKeepStyle").prop("checked", true);
   el.find(".badgeKeepStyleRow").toggleClass(
@@ -559,6 +720,44 @@ $(".page.pageDashboard")
     state.picked[field] =
       value === undefined || value === "" ? undefined : value;
     renderSwatches(field);
+    if (field === "background") {
+      // picking a preset gradient loads it into the builder to tweak it
+      const gradient = parseGradient(state.picked.background);
+      if (gradient !== undefined) state.gradient = gradient;
+      renderGradientBuilder();
+    }
+    updatePreview();
+  })
+  .on("input", ".badgesPanel .badgeGradientColor", function () {
+    const key = $(this).attr("data-stop") as GradientStop;
+    const value = String($(this).val());
+    state.gradient[key] = value;
+    // update in place, re-rendering would close the native colour dialog
+    $(this).siblings("span").css("background", value);
+    applyGradient();
+  })
+  .on("click", ".badgesPanel .badgeGradientStopToggle", () => {
+    state.gradient.useVia = !state.gradient.useVia;
+    renderGradientBuilder();
+    applyGradient();
+  })
+  .on("click", ".badgesPanel .badgeGradientAngle", function () {
+    const angle = Number($(this).attr("data-angle"));
+    if (Number.isNaN(angle)) return;
+    state.gradient.angle = angle;
+    renderGradientBuilder();
+    applyGradient();
+  })
+  .on("click", ".badgesPanel .badgeGradientApply", () => {
+    applyGradient();
+  })
+  .on("click", ".badgesPanel .badgeAnimationOption", function () {
+    const value = $(this).attr("data-animation");
+    state.picked.animation =
+      value === undefined || value === ""
+        ? undefined
+        : (value as BadgeInput["animation"]);
+    renderAnimationOptions();
     updatePreview();
   })
   .on("input", ".badgesPanel .badgeCustomColor", function () {

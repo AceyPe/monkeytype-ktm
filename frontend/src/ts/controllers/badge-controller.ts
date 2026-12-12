@@ -3,8 +3,18 @@ import * as AuthEvent from "../observables/auth-event";
 import { escapeHTML } from "../utils/misc";
 import {
   DEFAULT_BADGES,
+  type BadgeAnimation,
   type BadgeDefinition,
 } from "@monkeytype/schemas/badges";
+
+/** keyframes are in styles/animations.scss */
+const ANIMATION_STYLES: Record<BadgeAnimation, string> = {
+  shimmer:
+    "animation: gold-shimmer 6s ease-in-out infinite; background-size: 200% 200%;",
+  rainbow: "animation: rgb-bg 10s linear infinite;",
+  hue: "animation: badge-hue 8s linear infinite;",
+  pulse: "animation: badge-pulse 2.5s ease-in-out infinite;",
+};
 
 let badges = new Map<number, BadgeDefinition>(
   DEFAULT_BADGES.map((badge) => [badge.id, badge]),
@@ -53,6 +63,9 @@ export function getHTML(
   }
   if (badge?.color !== undefined) {
     style += `color: ${badge.color};`;
+  }
+  if (badge?.animation !== undefined) {
+    style += ANIMATION_STYLES[badge.animation] ?? "";
   }
   if (badge?.customStyle !== undefined) {
     style += badge.customStyle;

@@ -1999,6 +1999,13 @@ body.darkMode {
       color: var(--sub-color);
       font-size: 0.9rem;
     }
+
+    .contestRegisteredUsersHeaderButtons {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-shrink: 0;
+    }
   }
 
   .loading,

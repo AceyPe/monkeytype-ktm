@@ -55,6 +55,7 @@ import * as ContestRegisteredUsersModal from "../modals/contest-registered-users
 import * as DashboardBadges from "../elements/dashboard-badges";
 import * as DashboardSeo from "../elements/dashboard-seo";
 import * as DashboardAccess from "../states/dashboard-access";
+import { csvFileName, downloadCsv } from "../utils/csv";
 
 const DashboardSectionSchema = z.enum([
   "contests",
@@ -1774,6 +1775,78 @@ pageElement.on("click", ".usersTableToolbar .adminsOnly", () => {
   state.usersPage = 0;
   updateAdminsOnlyButtons();
   void fetchUsers();
+});
+
+let exportingUsers = false;
+
+async function exportAllUsers(button: HTMLButtonElement): Promise<void> {
+  if (exportingUsers) return;
+  exportingUsers = true;
+  button.disabled = true;
+  const icon = button.querySelector("i");
+  icon?.classList.replace("fa-file-csv", "fa-circle-notch");
+  icon?.classList.add("fa-spin");
+
+  try {
+    const response = await Ape.users.listUsers();
+    if (response.status !== 200) {
+      Notifications.add(
+        response.body.message ?? "Failed to export the users",
+        -1,
+      );
+      return;
+    }
+
+    const users = response.body.data;
+    downloadCsv(
+      csvFileName("users"),
+      [
+        "name",
+        "email",
+        "IEEE id",
+        "region",
+        "section",
+        "geocode",
+        "grade",
+        "status",
+        "admin",
+        "mini-contest creator",
+      ],
+      users.map((user) => {
+        const regionNumber = getRegionNumberFromGeocode(user.geocode);
+        return [
+          user.displayName,
+          user.email,
+          user.uid,
+          regionNumber !== null
+            ? (getRegionNameByCode(String(regionNumber)) ??
+              `Region ${regionNumber}`)
+            : "",
+          user.geocode !== undefined
+            ? (getSectionNameByGeocode(user.geocode) ?? "")
+            : "",
+          user.geocode,
+          user.grade,
+          getUserStatusLabel(user.status),
+          user.isAdmin ? "yes" : "no",
+          user.isMiniContestCreator ? "yes" : "no",
+        ];
+      }),
+    );
+    Notifications.add(
+      `Exported ${users.length} user${users.length === 1 ? "" : "s"}`,
+      1,
+    );
+  } finally {
+    exportingUsers = false;
+    button.disabled = false;
+    icon?.classList.remove("fa-spin");
+    icon?.classList.replace("fa-circle-notch", "fa-file-csv");
+  }
+}
+
+pageElement.on("click", ".usersTableToolbar .exportUsersButton", function () {
+  void exportAllUsers(this as HTMLButtonElement);
 });
 
 pageElement.on("click", ".usersPagination .prevPage", () => {
