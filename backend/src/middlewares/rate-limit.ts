@@ -24,6 +24,10 @@ import { AppRoute, AppRouter } from "@ts-rest/core";
 
 export const REQUEST_MULTIPLIER = isDevEnvironment() ? 100 : 1;
 
+// TEMP: all rate limiting disabled (per-route, webhook, bad-auth). Set to
+// false to re-enable. The root limiter is separately commented out in app.ts.
+export const RATE_LIMITING_DISABLED = true;
+
 export const customHandler = (
   req: ExpressRequestWithContext,
   _res: Response,
@@ -103,7 +107,7 @@ export function rateLimitRequest<
     next: NextFunction,
   ): Promise<void> => {
     const rateLimit = getMetadata(req).rateLimit;
-    if (rateLimit === undefined) {
+    if (RATE_LIMITING_DISABLED || rateLimit === undefined) {
       next();
       return;
     }
@@ -137,6 +141,7 @@ export function rateLimitRequest<
 export const rootRateLimiter = rateLimit({
   windowMs: 60 * 1000 * 60,
   max: 1000 * REQUEST_MULTIPLIER,
+  skip: () => RATE_LIMITING_DISABLED,
   keyGenerator: getKey,
   handler: (_req, _res, _next, _options): void => {
     throw new MonkeyError(
@@ -159,7 +164,7 @@ export async function badAuthRateLimiterHandler(
 ): Promise<void> {
   const badAuthEnabled =
     req?.ctx?.configuration?.rateLimiting?.badAuthentication?.enabled;
-  if (!badAuthEnabled) {
+  if (RATE_LIMITING_DISABLED || !badAuthEnabled) {
     next();
     return;
   }
@@ -190,7 +195,11 @@ export async function incrementBadAuth(
   const { enabled, penalty, flaggedStatusCodes } =
     req?.ctx?.configuration?.rateLimiting?.badAuthentication ?? {};
 
-  if (!enabled || !flaggedStatusCodes.includes(status)) {
+  if (
+    RATE_LIMITING_DISABLED ||
+    !enabled ||
+    !flaggedStatusCodes.includes(status)
+  ) {
     return;
   }
 
@@ -203,6 +212,7 @@ export async function incrementBadAuth(
 export const webhookLimit = rateLimit({
   windowMs: 1000,
   max: 1 * REQUEST_MULTIPLIER,
+  skip: () => RATE_LIMITING_DISABLED,
   keyGenerator: getKeyWithUid,
   handler: customHandler,
 });

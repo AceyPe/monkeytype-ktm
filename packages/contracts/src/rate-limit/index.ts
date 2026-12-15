@@ -13,8 +13,8 @@ export const limits = {
   },
 
   adminLimit: {
-    window: 5000,
-    max: 1,
+    window: "minute",
+    max: 120,
   },
 
   // Config Routing

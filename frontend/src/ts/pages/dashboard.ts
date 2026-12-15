@@ -56,6 +56,7 @@ import * as DashboardBadges from "../elements/dashboard-badges";
 import * as DashboardSeo from "../elements/dashboard-seo";
 import * as DashboardAnticheat from "../elements/dashboard-anticheat";
 import * as DashboardAccess from "../states/dashboard-access";
+import * as NavigationEvent from "../observables/navigation-event";
 import { csvFileName, downloadCsv } from "../utils/csv";
 
 const DashboardSectionSchema = z.enum([
@@ -786,6 +787,7 @@ function renderUsersList(): void {
                 <i class="fas fa-ellipsis-h"></i>
               </button>
               <div class="userActionsMenu hidden">
+                <button type="button" class="viewAccountAction" data-uid="${escapeHtml(user.uid)}"><i class="fas fa-fw fa-user"></i> view account</button>
                 ${copyEmailAction}
                 ${setAdminAction}
                 ${removeAdminAction}
@@ -1892,6 +1894,15 @@ pageElement.on("click", ".userActionsButton", function (event) {
 
 pageElement.on("click", ".userActionsMenu", (event) => {
   event.stopPropagation();
+});
+
+pageElement.on("click", ".viewAccountAction", function () {
+  const uid = $(this).attr("data-uid");
+  if (uid === undefined) return;
+  closeUserActionsMenus();
+  void NavigationEvent.dispatch({
+    url: `/profile/${encodeURIComponent(uid)}?isUid`,
+  });
 });
 
 pageElement.on("click", ".copyEmailAction", function () {

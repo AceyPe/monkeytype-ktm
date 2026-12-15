@@ -13,3 +13,10 @@ mkdirSync(targetDir, { recursive: true });
 for (const file of languages) {
   copyFileSync(join(sourceDir, file), join(targetDir, file));
 }
+
+// Server configuration overrides, read at startup from dist/backend-configuration.json
+// (see backend/src/init/configuration.ts). Enables admin endpoints etc. in prod.
+copyFileSync(
+  join(here, "../src/backend-configuration.json"),
+  join(here, "../dist/backend-configuration.json"),
+);

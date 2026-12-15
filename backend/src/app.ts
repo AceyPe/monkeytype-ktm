@@ -4,10 +4,7 @@ import { addApiRoutes } from "./api/routes";
 import express, { urlencoded, json } from "express";
 import contextMiddleware from "./middlewares/context";
 import errorHandlingMiddleware from "./middlewares/error";
-import {
-  badAuthRateLimiterHandler,
-  rootRateLimiter,
-} from "./middlewares/rate-limit";
+import { badAuthRateLimiterHandler } from "./middlewares/rate-limit";
 import { compatibilityCheckMiddleware } from "./middlewares/compatibilityCheck";
 import { COMPATIBILITY_CHECK_HEADER } from "@monkeytype/contracts";
 import { createETagGenerator } from "./utils/etag";
@@ -34,7 +31,9 @@ function buildApp(): express.Application {
   app.use(contextMiddleware);
 
   app.use(badAuthRateLimiterHandler);
-  app.use(rootRateLimiter);
+  // TEMP: root rate limiter disabled — users behind shared NAT IPs (event venue)
+  // were hitting the 1000 req/hour per-IP limit. Re-enable once keyed per user.
+  // app.use(rootRateLimiter);
   app.use(v4RequestBody);
 
   app.set("etag", etagFn);
