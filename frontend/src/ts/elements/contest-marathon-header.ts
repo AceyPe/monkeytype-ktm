@@ -7,6 +7,7 @@ import {
 import { getSnapshot } from "../db";
 import { formatMarathonCountdown } from "../utils/contest-marathon";
 import * as ContestMoreInfoModal from "../modals/contest-more-info";
+import * as ContestEnd from "../contest/contest-end";
 
 const topSectionElement = $("#testTopSection");
 const practiceHeaderElement = $("#testModeHeader");
@@ -30,6 +31,7 @@ function updateCountdownDisplay(): void {
   const remainingMs = Math.max(0, activeEndMs - Date.now());
   const formatted = formatMarathonCountdown(remainingMs);
   countdownElement.text(formatted);
+  if (remainingMs === 0) ContestEnd.check();
 }
 
 function startCountdown(): void {

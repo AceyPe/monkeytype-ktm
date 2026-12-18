@@ -68,17 +68,12 @@ export async function requireMiniContestBySlug(
   return contest;
 }
 
-// a run that started just before the end still gets saved
-const RESULT_GRACE_MS = 90 * 1000;
-
+/** Results are locked the moment the countdown hits 0, with no grace period. */
 export async function requireActiveMiniContest(
   slug: string,
 ): Promise<DBMiniContest> {
   const contest = await requireMiniContestBySlug(slug);
-  if (
-    getMiniContestStatus(contest) !== "active" &&
-    getMiniContestStatus(contest, Date.now() - RESULT_GRACE_MS) !== "active"
-  ) {
+  if (getMiniContestStatus(contest) !== "active") {
     throw new MonkeyError(403, "This mini-contest is not active right now");
   }
   return contest;

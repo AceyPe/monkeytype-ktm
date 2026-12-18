@@ -332,6 +332,8 @@ const contestFormState = {
   kind: "contest" as ContestKind,
   mode: "create" as ContestFormMode,
   contestId: undefined as string | undefined,
+  // the edited contest's date, kept as is when a manual start hides the field
+  date: undefined as number | undefined,
 };
 
 const deleteContestState = {
@@ -390,7 +392,7 @@ function formatMiniContestSchedule(contest: MiniContest): string {
     contest.startedAt === undefined
       ? "starts manually"
       : `started ${formatContestDate(contest.startedAt)}`;
-  return `${format(new UTCDateMini(contest.date), "dd MMM yyyy")} · ${started} · ${duration}`;
+  return `${started} · ${duration}`;
 }
 
 const MINI_CONTEST_STATUS_LABELS: Record<MiniContestStatus, string> = {
@@ -1235,9 +1237,12 @@ function setStartMode(mode: MiniContestStartMode): void {
         : "Starts on its own at the date and time below.",
     );
 
+  // a manual start has no date or time, it starts when "start" is pressed
   const hideTime = contestFormState.kind === "miniContest" && mode === "manual";
+  modal.find(".contestDateField").toggleClass("hidden", hideTime);
   modal.find(".contestTimeField").toggleClass("hidden", hideTime);
   // a hidden required input would still block the submit
+  modal.find("input[name='date']").prop("disabled", hideTime);
   modal.find("input[name='time']").prop("disabled", hideTime);
 }
 
@@ -1307,6 +1312,7 @@ function populateContestForm(contest: Contest | MiniContest): void {
   }
 
   const modal = getContestFormModal();
+  contestFormState.date = contest.date;
   modal.find("input[name='title']").val(contest.title);
   modal.find("input[name='date']").val(formatUtcDateInput(contest.date));
   modal.find("input[name='time']").val(formatUtcTimeInput(contest.date));
@@ -1491,12 +1497,17 @@ async function submitContestForm(event: {
   const dateValue = modal.find("input[name='date']").val() as string;
   const isMini = contestFormState.kind === "miniContest";
   const startMode = isMini ? getStartMode() : "auto";
-  // a manual start has no time, the date only says which day it is for
-  const timeValue =
+  // a manual start has no date field: keep the edited contest's date, or
+  // today for a new one (the start time is set when "start" is pressed)
+  const date =
     startMode === "manual"
-      ? "00:00"
-      : (modal.find("input[name='time']").val() as string);
-  const date = parseUtcDateTime(dateValue, timeValue);
+      ? contestFormState.mode === "edit" && contestFormState.date !== undefined
+        ? contestFormState.date
+        : new Date().setUTCHours(0, 0, 0, 0)
+      : parseUtcDateTime(
+          dateValue,
+          modal.find("input[name='time']").val() as string,
+        );
   const prizes = readPrizesFromForm();
   const errorEl = modal.find(".formError");
 
@@ -1589,6 +1600,7 @@ function openCreateContestModal(kind: ContestKind): void {
   contestFormState.kind = kind;
   contestFormState.mode = "create";
   contestFormState.contestId = undefined;
+  contestFormState.date = undefined;
   resetContestForm();
   updateContestFormModalUi();
   void contestFormModal.show({

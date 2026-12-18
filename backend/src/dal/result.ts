@@ -69,8 +69,9 @@ export async function getResult(uid: string, id: string): Promise<DBResult> {
 }
 
 export async function getLastResult(uid: string): Promise<DBResult> {
+  // a partial result has no stats to show
   const lastResult = await getResultCollection().findOne(
-    { uid },
+    { uid, partial: { $ne: true } },
     { sort: { timestamp: -1 } },
   );
 

@@ -110,7 +110,11 @@ export async function addMiniContestResult(
   const contest = await MiniContestDAL.requireActiveMiniContest(
     req.params.slug,
   );
-  return await saveContestResult(req, contest._id.toHexString());
+  return await saveContestResult(req, {
+    kind: "miniContest",
+    id: contest._id.toHexString(),
+    title: contest.title,
+  });
 }
 
 export async function getMiniContestBestResult(

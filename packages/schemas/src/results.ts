@@ -88,12 +88,27 @@ const ResultBaseSchema = z.object({
   punctuation: z.boolean().optional(),
 });
 
+/** Set on a result typed in a contest or mini-contest; absent for practice. */
+export const ResultContestSchema = z.object({
+  kind: z.enum(["contest", "miniContest"]),
+  id: IdSchema,
+  title: z.string(),
+});
+export type ResultContest = z.infer<typeof ResultContestSchema>;
+
 export const ResultSchema = ResultBaseSchema.extend({
   _id: IdSchema,
   keySpacingStats: KeyStatsSchema.optional(),
   keyDurationStats: KeyStatsSchema.optional(),
   name: z.string(),
   isPb: z.boolean().optional(), //true or undefined
+  contest: ResultContestSchema.optional(),
+  /**
+   * Set on a contest attempt restored from the logs after its full data was
+   * discarded: only uid, timestamp, mode, mode2, testDuration, contest and,
+   * when it set a new best, wpm are real. Every other stat is missing.
+   */
+  partial: z.boolean().optional(),
 });
 
 export type Result<M extends Mode> = Omit<

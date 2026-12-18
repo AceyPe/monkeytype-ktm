@@ -10,6 +10,7 @@ import * as TestConfig from "../test/test-config";
 import * as ScrollToTop from "../elements/scroll-to-top";
 import * as ContestMode from "./contest-mode";
 import * as ContestClient from "./contest-client";
+import * as ContestEnd from "./contest-end";
 import * as ContestMarathonHeader from "../elements/contest-marathon-header";
 import * as ContestBestScore from "../elements/contest-best-score";
 import * as FontCipher from "./font-cipher";
@@ -20,6 +21,7 @@ export async function enter(
   countdownTitle: string,
   endMs: number,
 ): Promise<void> {
+  ContestEnd.set(endMs);
   $(".page.pageTest").addClass("contest-mode");
   ContestMode.apply();
   ContestBestScore.show();
@@ -52,6 +54,7 @@ export async function leave(): Promise<void> {
   // The active page is still "contest" until afterHide resolves, so the
   // restart below must not request a new contest session on the way out.
   ContestClient.setActive(false);
+  ContestEnd.clear();
   await ContestClient.disconnect();
   $(".page.pageTest").removeClass("contest-mode");
   ContestMarathonHeader.hide();

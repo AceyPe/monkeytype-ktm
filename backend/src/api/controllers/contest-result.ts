@@ -7,7 +7,12 @@ import {
   GetContestLeaderboardQuery,
   GetContestLeaderboardResponse,
 } from "@monkeytype/contracts/contests";
-import { CompletedEvent, KeyStats } from "@monkeytype/schemas/results";
+import {
+  CompletedEvent,
+  KeyStats,
+  ResultContest,
+} from "@monkeytype/schemas/results";
+import { ObjectId } from "mongodb";
 import { isSafeNumber, roundTo2, stdDev } from "@monkeytype/util/numbers";
 import { checkCompatibility } from "@monkeytype/funbox";
 import { tryCatch } from "@monkeytype/util/trycatch";
@@ -22,13 +27,16 @@ import {
 import MonkeyStatusCodes from "../../constants/monkey-status-codes";
 import { isAdmin } from "../../dal/admin-uids";
 import * as ContestDAL from "../../dal/contest";
+import * as ContestRegistrationDAL from "../../dal/contest-registration";
 import * as ContestResultDAL from "../../dal/contest-result";
+import * as ResultDAL from "../../dal/result";
 import {
   resolveRankFilterTarget,
   resolveRankSortOptions,
 } from "../../utils/geocode-rank-scope";
 import { addLog } from "../../dal/logs";
 import * as UserDAL from "../../dal/user";
+import * as PublicDAL from "../../dal/public";
 import { omit } from "../../utils/misc";
 import MonkeyError from "../../utils/error";
 import { MonkeyResponse } from "../../utils/monkey-response";
@@ -194,11 +202,59 @@ async function validateContestResultSubmission<TParams>(
   return { keySpacingStats, keyDurationStats, anticheat };
 }
 
+/** A contest test lasts 60s, so an honest user never submits faster. */
+export const CONTEST_SUBMISSION_COOLDOWN_MS = 50 * 1000;
+
+/**
+ * When each user last submitted a contest result. Kept in memory so spam is
+ * turned away before it costs any database work; independent of the global
+ * rate limiter switch (see RATE_LIMITING_DISABLED).
+ */
+const lastSubmissionAt = new Map<string, number>();
+
+function pruneSubmissionCooldowns(now: number): void {
+  for (const [uid, at] of lastSubmissionAt) {
+    if (now - at >= CONTEST_SUBMISSION_COOLDOWN_MS) {
+      lastSubmissionAt.delete(uid);
+    }
+  }
+}
+
+setInterval(
+  () => pruneSubmissionCooldowns(Date.now()),
+  CONTEST_SUBMISSION_COOLDOWN_MS,
+).unref();
+
+/** Allows one contest submission per user every 50 seconds. */
+export function enforceContestSubmissionCooldown(
+  uid: string,
+  now = Date.now(),
+): void {
+  const last = lastSubmissionAt.get(uid);
+  if (last !== undefined && now - last < CONTEST_SUBMISSION_COOLDOWN_MS) {
+    const waitSeconds = Math.ceil(
+      (CONTEST_SUBMISSION_COOLDOWN_MS - (now - last)) / 1000,
+    );
+    throw new MonkeyError(
+      429,
+      `You can submit one contest test every ${CONTEST_SUBMISSION_COOLDOWN_MS / 1000} seconds, try again in ${waitSeconds}s`,
+    );
+  }
+  lastSubmissionAt.set(uid, now);
+}
+
+//visible for testing
+export function resetContestSubmissionCooldowns(): void {
+  lastSubmissionAt.clear();
+}
+
 export async function saveContestResult<TParams>(
   req: MonkeyRequest<undefined, AddContestResultRequest, TParams>,
-  contestId: string,
+  contest: ResultContest,
 ): Promise<AddContestResultResponse> {
+  const contestId = contest.id;
   const { uid } = req.ctx.decodedToken;
+  enforceContestSubmissionCooldown(uid);
   const completedEvent = req.body.result;
   completedEvent.uid = uid;
 
@@ -211,6 +267,37 @@ export async function saveContestResult<TParams>(
 
   const user = await UserDAL.getUser(uid, "add contest result");
   const dbresult = buildDbResult(completedEvent, user.name, false);
+
+  // contest tests count toward the user's and the site's typing totals,
+  // the same as practice tests
+  const typedSeconds =
+    completedEvent.testDuration +
+    completedEvent.incompleteTestSeconds -
+    (completedEvent.afkDuration ?? 0);
+  void UserDAL.updateTypingStats(
+    uid,
+    completedEvent.restartCount,
+    typedSeconds,
+  );
+  void PublicDAL.updateStats(completedEvent.restartCount, typedSeconds);
+
+  // every attempt also goes into the user's test history; the contest
+  // collection only keeps the best one
+  const { error: historyError } = await tryCatch(
+    (async () =>
+      ResultDAL.getResultCollection().insertOne({
+        ...dbresult,
+        _id: new ObjectId(),
+        contest,
+      }))(),
+  );
+  if (historyError) {
+    void addLog(
+      "contest_result_history_failed",
+      { contestId, error: String(historyError) },
+      uid,
+    );
+  }
 
   if (anticheat.hold && anticheat.evidenceId !== null) {
     // off the leaderboard until an admin accepts it; the earlier best stays
@@ -255,7 +342,33 @@ export async function addTodayContestResult(
   req: MonkeyRequest<undefined, AddContestResultRequest>,
 ): Promise<AddContestResultResponse> {
   const contest = await ContestDAL.requireTodaysContest();
-  return await saveContestResult(req, contest._id.toHexString());
+  // a contest runs until 23:59:59 UTC of its day, as its countdown shows
+  if (Date.now() >= ContestDAL.getContestEndMs(contest.date)) {
+    throw new MonkeyError(403, "This contest has ended");
+  }
+  const contestId = contest._id.toHexString();
+  const response = await saveContestResult(req, {
+    kind: "contest",
+    id: contestId,
+    title: contest.title,
+  });
+
+  // on the contest day anyone may join without registering first; joining
+  // (a run the server accepted) counts them as registered. The upsert keeps
+  // the original registeredAt of users who registered ahead of time.
+  const uid = req.ctx.decodedToken.uid;
+  const { error: registrationError } = await tryCatch(
+    ContestRegistrationDAL.register(contestId, uid),
+  );
+  if (registrationError) {
+    void addLog(
+      "contest_auto_registration_failed",
+      { contestId, error: String(registrationError) },
+      uid,
+    );
+  }
+
+  return response;
 }
 
 export async function getTodayContestBestResult(

@@ -161,8 +161,14 @@
     &.aboveHistory {
       display: grid;
       grid-template-columns: 1fr 1fr 1fr;
-      .exportCSV {
-        grid-column: 3/4;
+      .historyActions {
+        grid-column: 2/4;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+      }
+      .typeFilter {
+        width: 100%;
       }
     }
 

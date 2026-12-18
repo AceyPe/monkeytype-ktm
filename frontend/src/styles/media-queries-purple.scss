@@ -159,7 +159,7 @@
     }
     .group.aboveHistory {
       grid-template-columns: 1fr;
-      .exportCSV {
+      .historyActions {
         grid-column: span 1;
       }
     }

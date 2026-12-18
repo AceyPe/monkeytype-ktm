@@ -123,6 +123,12 @@ export async function getTodaysContest(): Promise<DBContest | null> {
   });
 }
 
+/** A contest runs until 23:59:59 UTC of its day, when its countdown hits 0. */
+export function getContestEndMs(contestDate: number): number {
+  const dayMs = 24 * 60 * 60 * 1000;
+  return Math.floor(contestDate / dayMs) * dayMs + dayMs - 1000;
+}
+
 export async function requireTodaysContest(): Promise<DBContest> {
   const contest = await getTodaysContest();
   if (contest === null) {

@@ -671,9 +671,15 @@
     </div> -->
     </div>
     <div class="group aboveHistory">
-      <div class="button exportCSV">
-        <i class="fas fa-file-csv"></i>
-        Export CSV
+      <div class="historyActions">
+        <select class="typeFilter" aria-label="filter by type">
+          <option value="all">all types</option>
+          <option value="practice">practice</option>
+        </select>
+        <div class="button exportCSV">
+          <i class="fas fa-file-csv"></i>
+          Export CSV
+        </div>
       </div>
     </div>
     <div id="ad-account-2-wrapper" class="ad full-width advertisement ad-h">
@@ -715,6 +721,7 @@
             <!-- <td>punctuation</td> -->
             <td>info</td>
             <td>tags</td>
+            <td>type</td>
             <td
               data-sort-property="timestamp"
               data-sort-default-direction="desc"

@@ -47,6 +47,48 @@ export function toggleFilterDebug(): void {
 }
 
 let filteredResults: SnapshotResult<Mode>[] = [];
+
+/** "all", "practice" or "contest:<id>": the history's type filter. */
+let typeFilter = "all";
+
+function resultTypeKey(result: SnapshotResult<Mode>): string {
+  return result.contest === undefined
+    ? "practice"
+    : `contest:${result.contest.id}`;
+}
+
+const PARTIAL_EMPTY_CELL = "-";
+
+/** A contest attempt restored without its stats, see Result.partial. */
+function isPartialResult(result: SnapshotResult<Mode>): boolean {
+  return result.partial === true;
+}
+
+function resultTypeLabel(result: SnapshotResult<Mode>): string {
+  return result.contest?.title ?? "practice";
+}
+
+/** Lists practice and every contest found in the loaded results. */
+function updateTypeFilterOptions(results: SnapshotResult<Mode>[]): void {
+  const contests = new Map<string, string>();
+  for (const result of results) {
+    if (result.contest !== undefined) {
+      contests.set(resultTypeKey(result), result.contest.title);
+    }
+  }
+  if (typeFilter !== "all" && typeFilter !== "practice") {
+    if (!contests.has(typeFilter)) typeFilter = "all";
+  }
+
+  const select = $(".pageAccount .group.aboveHistory .typeFilter");
+  select.empty();
+  select.append($("<option>").val("all").text("all types"));
+  select.append($("<option>").val("practice").text("practice"));
+  for (const [key, title] of contests) {
+    select.append($("<option>").val(key).text(title));
+  }
+  select.val(typeFilter);
+}
 let visibleTableLines = 0;
 let testActivityEl: HTMLElement | null;
 let historyTable: SortedTableWithLimit<SnapshotResult<Mode>>;
@@ -162,8 +204,6 @@ function buildResultRow(result: SnapshotResult<Mode>): HTMLTableRowElement {
     pb = "";
   }
 
-  const charStats = result.charStats.join("/");
-
   const mode2 = result.mode === "custom" ? "" : result.mode2;
 
   const date = new Date(result.timestamp);
@@ -171,6 +211,35 @@ function buildResultRow(result: SnapshotResult<Mode>): HTMLTableRowElement {
   const element = document.createElement("tr");
   element.classList.add("resultRow");
   element.dataset["id"] = result._id;
+
+  if (isPartialResult(result)) {
+    // only the time, the mode and sometimes the wpm of this attempt are known
+    const wpm = result.wpm as number | undefined;
+    element.classList.add("partialResult");
+    element.innerHTML = `
+    <td></td>
+    <td>${
+      wpm === undefined
+        ? PARTIAL_EMPTY_CELL
+        : Format.typingSpeed(wpm, { showDecimalPlaces: true })
+    }</td>
+    <td>${PARTIAL_EMPTY_CELL}</td>
+    <td>${PARTIAL_EMPTY_CELL}</td>
+    <td>${PARTIAL_EMPTY_CELL}</td>
+    <td>${PARTIAL_EMPTY_CELL}</td>
+    <td>${result.mode} ${mode2}</td>
+    <td class="infoIcons"><span class="miniResultChartButton" aria-label="View graph" data-balloon-pos="up"><i class="fas fa-fw fa-chart-line"></i></span></td>
+    <td>${resultTagsButton}</td>
+    <td class="resultType">${Misc.escapeHTML(resultTypeLabel(result))}</td>
+    <td>${format(date, "dd MMM yyyy")}<br>
+    ${format(date, "HH:mm")}
+    </td>
+    `;
+    return element;
+  }
+
+  const charStats = result.charStats.join("/");
+
   element.innerHTML = `
     <td>${pb}</td>
     <td>${Format.typingSpeed(result.wpm, { showDecimalPlaces: true })}</td>
@@ -183,6 +252,7 @@ function buildResultRow(result: SnapshotResult<Mode>): HTMLTableRowElement {
     <td>${result.mode} ${mode2}</td>
     <td class="infoIcons">${icons}</td>
     <td>${resultTagsButton}</td>
+    <td class="resultType">${Misc.escapeHTML(resultTypeLabel(result))}</td>
     <td>${format(date, "dd MMM yyyy")}<br>
     ${format(date, "HH:mm")}
     </td>
@@ -292,12 +362,20 @@ async function fillContent(): Promise<void> {
 
   filteredResults = [];
   $(".pageAccount .history table tbody").empty();
+  updateTypeFilterOptions(AccountView.getAccountSnapshot()?.results ?? []);
 
   AccountView.getAccountSnapshot()?.results?.forEach((result) => {
     // totalSeconds += tt;
 
     //apply filters
     try {
+      if (typeFilter !== "all" && resultTypeKey(result) !== typeFilter) {
+        if (filterDebug) {
+          console.log(`skipping result due to type filter`, result);
+        }
+        return;
+      }
+
       if (!ResultFilters.getFilter("pb", result.isPb ? "yes" : "no")) {
         if (filterDebug) {
           console.log(`skipping result due to pb filter`, result);
@@ -525,6 +603,9 @@ async function fillContent(): Promise<void> {
     }
     //filters done
     //=======================================
+
+    // listed in the table, but it has no stats for the averages and charts
+    if (isPartialResult(result)) return;
 
     totalEstimatedWords += Math.round((result.wpm / 60) * result.testDuration);
 
@@ -874,6 +955,12 @@ async function fillContent(): Promise<void> {
     $(".pageAccount .group.history").addClass("hidden");
     $(".pageAccount .triplegroup.stats").addClass("hidden");
     $(".pageAccount .group.estimatedWordsTyped").addClass("hidden");
+    // partial results have no stats to chart but are still listed
+    if (filteredResults.length > 0) {
+      $(".pageAccount .group.noDataError").addClass("hidden");
+      $(".pageAccount .group.aboveHistory").removeClass("hidden");
+      $(".pageAccount .group.history").removeClass("hidden");
+    }
   } else {
     $(".pageAccount .group.noDataError").addClass("hidden");
     $(".pageAccount .group.chart").removeClass("hidden");
@@ -954,7 +1041,10 @@ async function fillContent(): Promise<void> {
     ${(testRestarts / testCount).toFixed(1)} restarts per completed test
   `);
 
-  const wpmPoints = filteredResults.map((r) => r.wpm).reverse();
+  const wpmPoints = filteredResults
+    .filter((r) => !isPartialResult(r))
+    .map((r) => r.wpm)
+    .reverse();
 
   const trend = findLineByLeastSquares(wpmPoints);
   if (trend) {
@@ -1108,6 +1198,11 @@ $(".pageAccount").on("click", ".miniResultChartButton", async (event) => {
   const result = filteredResults.find((it) => it._id === resultId);
   if (result === undefined) return;
 
+  if (isPartialResult(result)) {
+    Notifications.add("Data is not available", 0);
+    return;
+  }
+
   let chartData = result.chartData as ChartData;
 
   if (chartData === undefined) {
@@ -1181,6 +1276,11 @@ $(".pageAccount .group.presetFilterButtons").on(
     void update();
   },
 );
+
+$(".pageAccount .content .group.aboveHistory .typeFilter").on("change", (e) => {
+  typeFilter = ($(e.currentTarget).val() as string | undefined) ?? "all";
+  void update();
+});
 
 $(".pageAccount .content .group.aboveHistory .exportCSV").on("click", () => {
   void Misc.downloadResultsCSV(filteredResults);
@@ -1273,6 +1373,7 @@ export const page = new Page<undefined>({
   },
   afterHide: async (): Promise<void> => {
     reset();
+    typeFilter = "all";
     $(".pageAccount .content .adminViewBanner").remove();
     Skeleton.remove("pageAccount");
   },

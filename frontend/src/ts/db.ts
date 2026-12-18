@@ -598,6 +598,8 @@ export async function getUserAverage10<M extends Mode>(
 
     if (snapshot?.results !== undefined) {
       for (const result of snapshot.results) {
+        // a partial result has no stats to count
+        if (result.partial === true) continue;
         if (
           result.mode === mode &&
           (result.punctuation ?? false) === punctuation &&
@@ -678,6 +680,8 @@ export async function getUserDailyBest<M extends Mode>(
 
     if (snapshot?.results !== undefined) {
       for (const result of snapshot.results) {
+        // a partial result has no stats to count
+        if (result.partial === true) continue;
         if (
           result.mode === mode &&
           (result.punctuation ?? false) === punctuation &&

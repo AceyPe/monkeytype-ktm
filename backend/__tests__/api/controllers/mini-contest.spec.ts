@@ -11,8 +11,10 @@ import * as AdminUidsDal from "../../../src/dal/admin-uids";
 import * as ContestDal from "../../../src/dal/contest";
 import * as ContestResultDal from "../../../src/dal/contest-result";
 import * as LogsDal from "../../../src/dal/logs";
+import * as PublicDal from "../../../src/dal/public";
 import * as UserDal from "../../../src/dal/user";
 import * as MiniContestDal from "../../../src/dal/mini-contest";
+import { resetContestSubmissionCooldowns } from "../../../src/api/controllers/contest-result";
 
 const { mockApp, uid } = setup();
 // kept before the spies below replace it
@@ -391,20 +393,30 @@ describe("MiniContestController", () => {
 
   describe("submit result", () => {
     const upsertMock = vi.spyOn(ContestResultDal, "upsertBestContestResult");
-    const mockStoredContest = (date: number): void => {
+    const insertOneMock = vi.fn(async () => ({ insertedId: new ObjectId() }));
+    const userStatsMock = vi.spyOn(UserDal, "updateTypingStats");
+    const siteStatsMock = vi.spyOn(PublicDal, "updateStats");
+    const mockStoredContest = (
+      date: number,
+      extra: Partial<MiniContestDal.DBMiniContest> = {},
+    ): void => {
       vi.spyOn(Db, "collection").mockReturnValue({
         createIndex: async () => "slug_1",
-        findOne: async () => ({ ...contest, date }),
+        findOne: async () => ({ ...contest, date, ...extra }),
+        insertOne: insertOneMock,
       } as never);
     };
     const best = { wpm: 80, rawWpm: 99, acc: 86, consistency: 23.5 };
 
     beforeEach(() => {
+      resetContestSubmissionCooldowns();
       vi.spyOn(UserDal, "getUser").mockResolvedValue({
         uid,
         name: "bob",
       } as Awaited<ReturnType<typeof UserDal.getUser>>);
       vi.spyOn(LogsDal, "addLog").mockResolvedValue();
+      userStatsMock.mockReset().mockResolvedValue();
+      siteStatsMock.mockReset().mockResolvedValue(true);
       vi.spyOn(
         ContestResultDal,
         "getLastContestResultTimestamp",
@@ -426,6 +438,41 @@ describe("MiniContestController", () => {
       expect(res.body.data.best).toEqual(best);
       expect(upsertMock).toHaveBeenCalledWith(uid, id, expect.anything());
       expect(todaysContestMock).not.toHaveBeenCalled();
+      // every attempt is also kept in the user's test history
+      expect(insertOneMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          uid,
+          contest: { kind: "miniContest", id, title: contest.title },
+        }),
+      );
+      // and counts toward the user's and the site's typing totals
+      expect(userStatsMock).toHaveBeenCalledWith(
+        uid,
+        result.restartCount,
+        expect.any(Number),
+      );
+      expect(siteStatsMock).toHaveBeenCalledWith(
+        result.restartCount,
+        expect.any(Number),
+      );
+    });
+
+    it("rejects a result sent after the countdown hit 0", async () => {
+      // a one-minute contest that ended 30 seconds ago
+      mockStoredContest(Date.now() - 90_000, {
+        startMode: "auto",
+        durationMinutes: 1,
+      });
+      const res = await mockApp
+        .post(`/mini-contests/link/${slug}/result`)
+        .set("Authorization", `Bearer ${uid}`)
+        .send({ result })
+        .expect(403);
+      expect(res.body.message).toBe(
+        "This mini-contest is not active right now",
+      );
+      expect(upsertMock).not.toHaveBeenCalled();
+      expect(userStatsMock).not.toHaveBeenCalled();
     });
 
     it.each([-86_400_000, 86_400_000])(

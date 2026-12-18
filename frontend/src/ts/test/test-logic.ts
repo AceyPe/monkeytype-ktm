@@ -40,6 +40,7 @@ import * as MonkeyPower from "../elements/monkey-power";
 import * as ActivePage from "../states/active-page";
 import * as ActiveMiniContest from "../contest/active-mini-contest";
 import * as ContestClient from "../contest/contest-client";
+import * as ContestEnd from "../contest/contest-end";
 import * as ContestBestScore from "../elements/contest-best-score";
 import * as TestInput from "./test-input";
 import * as TestWords from "./test-words";
@@ -1402,6 +1403,15 @@ async function saveContestResult(
   completedEvent: CompletedEvent,
   isRetrying: boolean,
 ): Promise<void> {
+  if (ContestEnd.hasEnded()) {
+    Notifications.add("The contest has ended, this test was not saved", -1, {
+      important: true,
+    });
+    AccountButton.loading(false);
+    $("#retrySavingResultButton").addClass("hidden");
+    return;
+  }
+
   if (!TestState.savingEnabled) {
     Notifications.add("Result not saved: disabled by user", -1, {
       duration: 3,

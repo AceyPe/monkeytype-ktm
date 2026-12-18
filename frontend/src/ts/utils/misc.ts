@@ -299,6 +299,7 @@ export async function downloadResultsCSV(array: Result<Mode>[]): Promise<void> {
       "bailedOut",
       "tags",
       "timestamp",
+      "type",
     ],
     ...array.map((item) => [
       item._id,
@@ -307,7 +308,8 @@ export async function downloadResultsCSV(array: Result<Mode>[]): Promise<void> {
       item.acc,
       item.rawWpm,
       item.consistency,
-      item.charStats.join(";"),
+      // a partial result (see Result.partial) has no char stats
+      (item.charStats as number[] | undefined)?.join(";"),
       item.mode,
       item.mode2,
       item.quoteLength,
@@ -325,6 +327,7 @@ export async function downloadResultsCSV(array: Result<Mode>[]): Promise<void> {
       item.bailedOut,
       item.tags?.join(";"),
       item.timestamp,
+      `"${(item.contest?.title ?? "practice").replace(/"/g, '""')}"`,
     ]),
   ]
     .map((e) => e.join(","))

@@ -14,6 +14,7 @@ import * as QuoteSearchModal from "../modals/quote-search";
 import * as CustomTextModal from "../modals/custom-text";
 import * as PractiseWordsModal from "../modals/practise-words";
 import { navigate } from "../controllers/route-controller";
+import * as ContestEnd from "../contest/contest-end";
 import { getMode2 } from "../utils/misc";
 import * as ShareTestSettingsPopup from "../modals/share-test-settings";
 
@@ -107,4 +108,10 @@ $(".pageTest #dailyLeaderboardRank").on("click", async () => {
       null,
     )}&goToUserPage=true`,
   );
+});
+
+// the countdown hit 0: lock the contest and take the user off its page
+ContestEnd.setEndedHandler(() => {
+  Notifications.add("This contest has ended", 0, { important: true });
+  void navigate("/", { force: true });
 });
