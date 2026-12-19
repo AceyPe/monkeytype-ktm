@@ -21,6 +21,7 @@ import { LoadingOptions } from "../pages/page";
 import * as NavigationEvent from "../observables/navigation-event";
 import { checkIfGetParameterExists } from "../utils/misc";
 import Ape from "../ape";
+import { getTodaysContest, getUpcomingContest } from "../utils/contest-today";
 import * as ActivePage from "../states/active-page";
 import * as PostLoginRedirect from "../utils/post-login-redirect";
 import {
@@ -73,10 +74,35 @@ const route404: Route = {
   },
 };
 
+// The contest page is the landing page for signed-in users: opening the site
+// at "/" sends them there once. Navigating to "/" afterwards (the practice
+// button) still opens the test page.
+let landingHandled = false;
+
+// /contest shows today's contest once it has started, otherwise a countdown
+// to the next one
+async function showContestOrCountdown(options: NavigateOptions): Promise<void> {
+  if ((await getTodaysContest()) !== null) {
+    await PageController.change("contest", options);
+    return;
+  }
+  await PageController.change("contestUpcoming", {
+    ...options,
+    data: await getUpcomingContest(),
+  });
+}
+
 const routes: Route[] = [
   {
     path: "/",
     load: async (_params, options) => {
+      const isLanding = !landingHandled;
+      landingHandled = true;
+      if (isLanding && isAuthAvailable() && isAuthenticated()) {
+        history.replaceState(null, "", "/contest");
+        await router(options);
+        return;
+      }
       await PageController.change("test", options);
     },
   },
@@ -97,7 +123,7 @@ const routes: Route[] = [
         await navigate("/login", options);
         return;
       }
-      await PageController.change("contest", options);
+      await showContestOrCountdown(options);
     },
   },
   {
@@ -111,7 +137,7 @@ const routes: Route[] = [
         await navigate("/login", options);
         return;
       }
-      await PageController.change("contest", options);
+      await showContestOrCountdown(options);
     },
   },
   {
@@ -426,6 +452,9 @@ async function router(options = {} as NavigateOptions): Promise<void> {
     route: Route;
     result: RegExpMatchArray;
   };
+
+  // any first route other than "/" means the user opened a specific page
+  if (match?.route.path !== "/") landingHandled = true;
 
   if (match === undefined) {
     await route404.load(

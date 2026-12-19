@@ -31,6 +31,7 @@ import "./input/listeners";
 import "./ready";
 import "./controllers/route-controller";
 import "./pages/contest";
+import "./pages/contest-upcoming";
 import "./pages/mini-contest";
 import "./pages/mini-contest-upcoming";
 import "./pages/about";
