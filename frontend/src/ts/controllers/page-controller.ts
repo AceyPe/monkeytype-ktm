@@ -4,6 +4,7 @@ import * as Settings from "../pages/settings";
 import * as Account from "../pages/account";
 import * as PageTest from "../pages/test";
 import * as PageContest from "../pages/contest";
+import * as PageContestUpcoming from "../pages/contest-upcoming";
 import * as PageMiniContest from "../pages/mini-contest";
 import * as PageMiniContestUpcoming from "../pages/mini-contest-upcoming";
 import * as PageAbout from "../pages/about";
@@ -179,6 +180,7 @@ export async function change(
     loading: PageLoading.page,
     test: PageTest.page,
     contest: PageContest.page,
+    contestUpcoming: PageContestUpcoming.page,
     miniContest: PageMiniContest.page,
     miniContestUpcoming: PageMiniContestUpcoming.page,
     settings: Settings.page,

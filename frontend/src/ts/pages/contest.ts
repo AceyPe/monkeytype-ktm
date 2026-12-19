@@ -1,6 +1,5 @@
 import Page from "./page";
 import { blurInputElement } from "../input/input-element";
-import * as Notifications from "../elements/notifications";
 import * as ContestPage from "../contest/contest-page";
 import { getTodaysContest } from "../utils/contest-today";
 import { getContestEndMs } from "../utils/contest-marathon";
@@ -18,10 +17,8 @@ export const page = new Page({
   beforeShow: async (): Promise<void> => {
     const todaysContest = await getTodaysContest();
     if (todaysContest === null) {
-      Notifications.add("No contest is active right now", -1, {
-        important: true,
-      });
-      await NavigationEvent.dispatch({ url: "/", force: true });
+      // the /contest route shows the countdown to the next contest instead
+      await NavigationEvent.dispatch({ url: "/contest", force: true });
       return;
     }
 

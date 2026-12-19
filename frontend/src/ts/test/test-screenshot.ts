@@ -3,11 +3,9 @@ import * as Replay from "./replay";
 import * as Misc from "../utils/misc";
 import { isAuthenticated } from "../firebase";
 import { getActiveFunboxesWithFunction } from "./funbox/list";
-import * as DB from "../db";
 import * as ThemeColors from "../elements/theme-colors";
 import { format } from "date-fns/format";
 import * as ActivePage from "../states/active-page";
-import { getHtmlByUserFlags } from "../controllers/user-flag-controller";
 import * as Notifications from "../elements/notifications";
 import { convertRemToPixels } from "../utils/numbers";
 import * as TestState from "./test-state";
@@ -24,7 +22,7 @@ function revert(): void {
   $("#notificationCenter").removeClass("hidden");
   $("#commandLineMobileButton").removeClass("hidden");
   $(".pageTest .ssWatermark").addClass("hidden");
-  $(".pageTest .ssWatermark").text("monkeytype.com"); // Reset watermark text
+  $(".pageTest .ssWatermark").text("ieeektm.org"); // Reset watermark text
   $(".pageTest .buttons").removeClass("hidden");
   $("noscript").removeClass("hidden");
   $("#nocss").removeClass("hidden");
@@ -71,14 +69,8 @@ async function generateCanvas(): Promise<HTMLCanvasElement | null> {
   $("#resultReplay").addClass("hidden");
   $(".pageTest .ssWatermark").removeClass("hidden");
 
-  const snapshot = DB.getSnapshot();
-  const ssWatermark = [format(dateNow, "dd MMM yyyy HH:mm"), "monkeytype.com"];
-  if (snapshot?.name !== undefined) {
-    const userText = `${snapshot?.name}${getHtmlByUserFlags(snapshot, {
-      iconsOnly: true,
-    })}`;
-    ssWatermark.unshift(userText);
-  }
+  // no user name: for most users it is their IEEE member number
+  const ssWatermark = [format(dateNow, "dd MMM yyyy HH:mm"), "ieeektm.org"];
   $(".pageTest .ssWatermark").html(
     ssWatermark
       .map((el) => `<span>${el}</span>`)
