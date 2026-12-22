@@ -74,11 +74,6 @@ const route404: Route = {
   },
 };
 
-// The contest page is the landing page for signed-in users: opening the site
-// at "/" sends them there once. Navigating to "/" afterwards (the practice
-// button) still opens the test page.
-let landingHandled = false;
-
 // /contest shows today's contest once it has started, otherwise a countdown
 // to the next one
 async function showContestOrCountdown(options: NavigateOptions): Promise<void> {
@@ -96,13 +91,6 @@ const routes: Route[] = [
   {
     path: "/",
     load: async (_params, options) => {
-      const isLanding = !landingHandled;
-      landingHandled = true;
-      if (isLanding && isAuthAvailable() && isAuthenticated()) {
-        history.replaceState(null, "", "/contest");
-        await router(options);
-        return;
-      }
       await PageController.change("test", options);
     },
   },
@@ -452,9 +440,6 @@ async function router(options = {} as NavigateOptions): Promise<void> {
     route: Route;
     result: RegExpMatchArray;
   };
-
-  // any first route other than "/" means the user opened a specific page
-  if (match?.route.path !== "/") landingHandled = true;
 
   if (match === undefined) {
     await route404.load(

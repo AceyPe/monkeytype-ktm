@@ -70,9 +70,22 @@ export async function init(): Promise<void> {
       },
     });
     transportInitialized = true;
+  } catch (error) {
+    transportInitialized = false;
+    Logger.error(getErrorMessage(error) ?? "Unknown error");
+    Logger.error("Failed to create the email client.");
+    return;
+  }
 
+  // verified in the background: an unreachable mail server used to hold the
+  // boot (and every deploy) for two minutes, the SMTP connection timeout
+  void verifyTransport(transporter);
+}
+
+async function verifyTransport(current: nodemailer.Transporter): Promise<void> {
+  try {
     Logger.info("Verifying email client configuration...");
-    const result = await transporter.verify();
+    const result = await current.verify();
 
     if (!result) {
       throw new Error(
@@ -83,7 +96,7 @@ export async function init(): Promise<void> {
 
     Logger.success("Email client configuration verified");
   } catch (error) {
-    transportInitialized = false;
+    if (current === transporter) transportInitialized = false;
     Logger.error(getErrorMessage(error) ?? "Unknown error");
     Logger.error("Failed to verify email client configuration.");
   }

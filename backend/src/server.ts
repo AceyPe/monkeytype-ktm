@@ -96,7 +96,28 @@ async function bootServer(port: number): Promise<Server> {
     Logger.success(`API server listening on port ${port}`);
   });
   attachContestWebSocket(server);
+  closeOnShutdown(server);
   return server;
+}
+
+/**
+ * On a pm2 reload the old process gets SIGINT once the new one listens: stop
+ * taking connections, let open requests finish, then exit. Long-lived
+ * connections (the contest websocket) are cut after a few seconds; pm2 kills
+ * the process at kill_timeout if it is still around.
+ */
+function closeOnShutdown(server: Server): void {
+  let closing = false;
+  const close = (signal: string): void => {
+    if (closing) return;
+    closing = true;
+    Logger.info(`${signal} received: finishing open requests, then exiting`);
+    server.close(() => process.exit(0));
+    server.closeIdleConnections();
+    setTimeout(() => process.exit(0), 8000).unref();
+  };
+  process.on("SIGINT", () => close("SIGINT"));
+  process.on("SIGTERM", () => close("SIGTERM"));
 }
 
 const PORT = parseInt(process.env["PORT"] ?? "5005", 10);
