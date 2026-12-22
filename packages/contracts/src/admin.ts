@@ -84,6 +84,7 @@ export const GetAnticheatFlagsResponseSchema = responseWithData(
     z.object({
       uid: z.string(),
       name: z.string(),
+      email: z.string().optional(),
       firstName: z.string().optional(),
       lastName: z.string().optional(),
       anticheat: UserAnticheatStateSchema,

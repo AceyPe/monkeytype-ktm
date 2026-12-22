@@ -31,9 +31,12 @@ const state = {
   pending: [] as Evidence[],
   /** held attempts an admin put on the leaderboards */
   accepted: [] as Evidence[],
-  /** filters of the accepted tab, applied by the server */
-  acceptedFilter: { search: "", minWpm: "", maxWpm: "" },
-  acceptedLoading: false,
+  /**
+   * filters of every tab: the server applies them to the tests, the flagged
+   * users (all loaded) are filtered here by the search only
+   */
+  filter: { search: "", minWpm: "", maxWpm: "" },
+  filterLoading: false,
   /** held attempts an admin kept off the leaderboards */
   rejected: [] as Evidence[],
   /** evidence ids with a review request in flight */
@@ -312,17 +315,20 @@ function renderList(): void {
   list.empty();
 
   if (state.view === "flagged") {
-    if (state.flagged.length === 0) {
-      list.append(`<div class="empty">No flagged users</div>`);
+    const users = state.flagged.filter(matchesSearch);
+    if (users.length === 0) {
+      list.append(
+        `<div class="empty">${state.flagged.length > 0 ? "No flagged users match this search" : "No flagged users"}</div>`,
+      );
       return;
     }
-    for (const u of state.flagged) {
+    for (const u of users) {
       const active = state.selectedUid === u.uid ? "active" : "";
       const ac = u.anticheat;
       const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ");
       list.append(`
         <button type="button" class="userRow ${active}" data-uid="${escapeHtml(u.uid)}">
-          <div class="userName">${userLabel(u.uid, u.name)}${fullName !== "" ? ` <span class="sub">${escapeHtml(fullName)}</span>` : ""}</div>
+          <div class="userName">${userLabel(u.uid, u.name)}${fullName !== "" ? ` <span class="sub">${escapeHtml(fullName)}</span>` : ""}${u.email !== undefined && u.email !== "" ? ` <span class="sub">${escapeHtml(u.email)}</span>` : ""}</div>
           <div class="reason">${escapeHtml(ac.flagReason ?? "")}</div>
           <div class="sub">
             ${ac.flaggedAt !== undefined ? format(new Date(ac.flaggedAt), "dd MMM HH:mm") + " · " : ""}
@@ -333,17 +339,15 @@ function renderList(): void {
     return;
   }
 
-  if (state.view === "accepted" && state.acceptedLoading) {
+  if (state.filterLoading) {
     list.append(
       `<div class="loadingInline"><i class="fas fa-circle-notch fa-spin"></i></div>`,
     );
     return;
   }
   const items = shownEvidence();
-  if (items.length === 0 && state.view === "accepted" && hasAcceptedFilter()) {
-    list.append(
-      `<div class="empty">No accepted tests match these filters</div>`,
-    );
+  if (items.length === 0 && hasFilter()) {
+    list.append(`<div class="empty">No tests match these filters</div>`);
     return;
   }
   if (items.length === 0) {
@@ -442,7 +446,12 @@ function render(): void {
   );
   el.find(".anticheatFilters").toggleClass(
     "hidden",
-    state.view !== "accepted" || state.loading || state.error !== undefined,
+    state.loading || state.error !== undefined,
+  );
+  // flagged users have no typing speed
+  el.find(".filterMinWpm, .filterMaxWpm").toggleClass(
+    "hidden",
+    state.view === "flagged",
   );
   el.find(".anticheatViewButtons button").each(function () {
     $(this).toggleClass("active", $(this).attr("data-view") === state.view);
@@ -531,21 +540,17 @@ async function closeUser(): Promise<void> {
 
 export async function load(): Promise<void> {
   const id = ++requestId;
-  acceptedRequestId++;
-  state.acceptedLoading = false;
+  filterRequestId++;
+  state.filterLoading = false;
   state.loading = true;
   state.error = undefined;
   render();
 
   const [flags, pending, accepted, rejected] = await Promise.all([
     Ape.admin.getAnticheatFlags(),
-    Ape.admin.getAnticheatEvidence({
-      query: { limit: REVIEWED_LIMIT, review: "pending" },
-    }),
-    Ape.admin.getAnticheatEvidence({ query: acceptedQuery() }),
-    Ape.admin.getAnticheatEvidence({
-      query: { limit: REVIEWED_LIMIT, review: "rejected" },
-    }),
+    Ape.admin.getAnticheatEvidence({ query: evidenceQuery("pending") }),
+    Ape.admin.getAnticheatEvidence({ query: evidenceQuery("accepted") }),
+    Ape.admin.getAnticheatEvidence({ query: evidenceQuery("rejected") }),
   ]);
   if (id !== requestId) return;
 
@@ -571,9 +576,9 @@ export async function load(): Promise<void> {
   if (state.selectedUid !== null) void loadUser(state.selectedUid);
 }
 
-// ---- accepted tab filters --------------------------------------------------
+// ---- filters ---------------------------------------------------------------
 
-let acceptedRequestId = 0;
+let filterRequestId = 0;
 let filterTimer: ReturnType<typeof setTimeout> | undefined;
 
 function parseWpm(value: string): number | undefined {
@@ -582,8 +587,8 @@ function parseWpm(value: string): number | undefined {
   return Number.isFinite(wpm) && wpm >= 0 ? wpm : undefined;
 }
 
-function hasAcceptedFilter(): boolean {
-  const f = state.acceptedFilter;
+function hasFilter(): boolean {
+  const f = state.filter;
   return (
     f.search.trim() !== "" ||
     parseWpm(f.minWpm) !== undefined ||
@@ -591,58 +596,81 @@ function hasAcceptedFilter(): boolean {
   );
 }
 
-function acceptedQuery(): {
+/** A flagged user matching the search (username, name, email or uid). */
+function matchesSearch(user: FlaggedUser): boolean {
+  const search = state.filter.search.trim().toLowerCase();
+  if (search === "") return true;
+  return [user.name, user.firstName, user.lastName, user.email, user.uid].some(
+    (field) => field?.toLowerCase().includes(search) === true,
+  );
+}
+
+function evidenceQuery(review: "pending" | "accepted" | "rejected"): {
   limit: number;
-  review: "accepted";
+  review: "pending" | "accepted" | "rejected";
   search?: string;
   minWpm?: number;
   maxWpm?: number;
 } {
-  const f = state.acceptedFilter;
+  const f = state.filter;
   const search = f.search.trim();
   const minWpm = parseWpm(f.minWpm);
   const maxWpm = parseWpm(f.maxWpm);
   return {
     limit: REVIEWED_LIMIT,
-    review: "accepted",
+    review,
     ...(search !== "" ? { search: search.slice(0, 100) } : {}),
     ...(minWpm !== undefined ? { minWpm } : {}),
     ...(maxWpm !== undefined ? { maxWpm } : {}),
   };
 }
 
-/** Reloads only the accepted tab, with its filters. */
-async function loadAccepted(): Promise<void> {
-  const id = ++acceptedRequestId;
-  state.acceptedLoading = true;
-  if (state.view === "accepted" && !state.loading) renderList();
+/** Reloads the tests of every tab with the filters (flagged users need no reload). */
+async function loadFiltered(): Promise<void> {
+  const id = ++filterRequestId;
+  state.filterLoading = true;
+  if (!state.loading) renderList();
 
-  const response = await Ape.admin.getAnticheatEvidence({
-    query: acceptedQuery(),
-  });
-  if (id !== acceptedRequestId) return;
+  const responses = await Promise.all(
+    (["pending", "accepted", "rejected"] as const).map(async (review) =>
+      Ape.admin.getAnticheatEvidence({ query: evidenceQuery(review) }),
+    ),
+  );
+  if (id !== filterRequestId) return;
 
-  state.acceptedLoading = false;
-  if (response.status === 200) {
-    state.accepted = response.body.data;
+  state.filterLoading = false;
+  const [pending, accepted, rejected] = responses;
+  if (
+    pending?.status === 200 &&
+    accepted?.status === 200 &&
+    rejected?.status === 200
+  ) {
+    state.pending = pending.body.data;
+    state.accepted = accepted.body.data;
+    state.rejected = rejected.body.data;
   } else {
-    Notifications.add(
-      response.body.message ?? "Failed to load accepted tests",
-      -1,
-    );
+    const failed = responses.find((r) => r.status !== 200);
+    Notifications.add(failed?.body.message ?? "Failed to filter tests", -1);
   }
-  if (state.view === "accepted" && !state.loading) renderList();
+  if (!state.loading) {
+    renderList();
+    renderPendingCount();
+  }
 }
 
 function onFilterInput(): void {
   const el = panel();
-  state.acceptedFilter = {
+  const previous = state.filter;
+  state.filter = {
     search: String(el.find(".filterSearch").val() ?? ""),
     minWpm: String(el.find(".filterMinWpm").val() ?? ""),
     maxWpm: String(el.find(".filterMaxWpm").val() ?? ""),
   };
+  // the flagged users list filters as you type, no request needed
+  if (state.view === "flagged" && !state.loading) renderList();
+  if (JSON.stringify(previous) === JSON.stringify(state.filter)) return;
   clearTimeout(filterTimer);
-  filterTimer = setTimeout(() => void loadAccepted(), 300);
+  filterTimer = setTimeout(() => void loadFiltered(), 300);
 }
 
 async function loadUser(uid: string): Promise<void> {

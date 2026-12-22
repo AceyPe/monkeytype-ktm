@@ -345,6 +345,7 @@ export async function getFlaggedUsers(): Promise<
   {
     uid: string;
     name: string;
+    email?: string;
     firstName?: string;
     lastName?: string;
     anticheat: DBUserAnticheat;
@@ -357,6 +358,7 @@ export async function getFlaggedUsers(): Promise<
         projection: {
           uid: 1,
           name: 1,
+          email: 1,
           firstName: 1,
           lastName: 1,
           anticheat: 1,
@@ -368,6 +370,7 @@ export async function getFlaggedUsers(): Promise<
   return users.map((u) => ({
     uid: u.uid,
     name: u.name,
+    email: u.email,
     firstName: u.firstName,
     lastName: u.lastName,
     anticheat: u.anticheat ?? {},
