@@ -136,9 +136,13 @@
                 <i class="fas fa-flag"></i>
                 flagged users
               </button>
-              <button type="button" data-view="recent">
-                <i class="fas fa-stream"></i>
-                recent evidence
+              <button type="button" data-view="accepted">
+                <i class="fas fa-check"></i>
+                accepted
+              </button>
+              <button type="button" data-view="rejected">
+                <i class="fas fa-times"></i>
+                rejected
               </button>
             </div>
             <button type="button" class="textButton anticheatRefresh">
@@ -158,6 +162,32 @@
         <div class="error hidden">
           <i class="fas fa-times"></i>
           <p>Something went wrong</p>
+        </div>
+        <div class="anticheatFilters hidden">
+          <input
+            type="search"
+            class="filterSearch"
+            placeholder="search by username, name, email or uid"
+            autocomplete="off"
+          />
+          <input
+            type="number"
+            class="filterMinWpm"
+            placeholder="min wpm"
+            min="0"
+            step="1"
+          />
+          <input
+            type="number"
+            class="filterMaxWpm"
+            placeholder="max wpm"
+            min="0"
+            step="1"
+          />
+          <button type="button" class="textButton filterClear">
+            <i class="fas fa-times"></i>
+            clear
+          </button>
         </div>
         <div class="anticheatBody hidden">
           <div class="anticheatList"></div>

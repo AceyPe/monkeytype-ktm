@@ -97,8 +97,16 @@ export type GetAnticheatFlagsResponse = z.infer<
 export const GetAnticheatEvidenceQuerySchema = z.object({
   /** omit for the most recent evidence across all users */
   uid: IdSchema.optional(),
-  /** only attempts still held for review */
-  review: z.literal("pending").optional(),
+  /**
+   * only attempts held for review with this outcome: pending (still waiting),
+   * accepted, or rejected (rejected, or kept/banned by older versions)
+   */
+  review: z.enum(["pending", "accepted", "rejected"]).optional(),
+  /** only users whose username, name, email or uid contains this */
+  search: z.string().trim().min(1).max(100).optional(),
+  /** only attempts at least / at most this fast */
+  minWpm: z.coerce.number().min(0).optional(),
+  maxWpm: z.coerce.number().min(0).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type GetAnticheatEvidenceQuery = z.infer<
@@ -108,6 +116,8 @@ export type GetAnticheatEvidenceQuery = z.infer<
 const AnticheatReviewStatusSchema = z.enum([
   "pending",
   "accepted",
+  "rejected",
+  /** older name of rejected */
   "kept",
   "banned",
 ]);
@@ -135,6 +145,7 @@ export const GetAnticheatEvidenceResponseSchema = responseWithData(
       id: z.string(),
       uid: z.string(),
       name: z.string().optional(),
+      email: z.string().optional(),
       timestamp: z.number(),
       source: z.enum(["practice", "contest"]),
       contestId: z.string().optional(),
@@ -187,11 +198,11 @@ export const ReviewAnticheatAttemptRequestSchema = z
     evidenceId: IdSchema,
     /**
      * accept: the attempt goes on its leaderboard.
-     * keep: it stays off; nothing else changes.
+     * reject: this attempt stays off; the user is not banned.
      * ban: the user is removed from that leaderboard entirely.
      * unban: lift a ban made from this attempt (the attempt stays off).
      */
-    action: z.enum(["accept", "keep", "ban", "unban"]),
+    action: z.enum(["accept", "reject", "ban", "unban"]),
   })
   .strict();
 export type ReviewAnticheatAttemptRequest = z.infer<
@@ -307,7 +318,7 @@ export const adminContract = c.router(
     reviewAnticheatAttempt: {
       summary: "review a held attempt",
       description:
-        "Accept a held attempt onto its leaderboard, keep it off, or remove the user from that leaderboard.",
+        "Accept a held attempt onto its leaderboard, or reject it (it stays off, or an accepted one is taken back off; the user is not banned).",
       method: "POST",
       path: "/anticheat/review",
       body: ReviewAnticheatAttemptRequestSchema,

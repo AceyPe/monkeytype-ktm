@@ -32,6 +32,27 @@
     margin-bottom: 1rem;
   }
 
+  .anticheatFilters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+
+    &.hidden {
+      display: none;
+    }
+
+    .filterSearch {
+      flex: 1 1 18rem;
+    }
+
+    .filterMinWpm,
+    .filterMaxWpm {
+      width: 8rem;
+    }
+  }
+
   .anticheatBody {
     display: grid;
     grid-template-columns: 1fr;
@@ -188,6 +209,8 @@
       color: var(--main-color);
     }
 
+    &.status-rejected .reviewStatus,
+    &.status-kept .reviewStatus,
     &.status-banned .reviewStatus {
       color: var(--error-color);
     }

@@ -129,6 +129,33 @@ export class DailyLeaderboard {
     return rank + 1;
   }
 
+  /**
+   * Takes the user's entry off today's leaderboard, if it is the attempt with
+   * this timestamp (a later, better attempt replaces it and stays).
+   */
+  public async removeResult(
+    uid: string,
+    timestamp: number,
+    dailyLeaderboardsConfig: Configuration["dailyLeaderboards"],
+  ): Promise<boolean> {
+    const connection = RedisClient.getConnection();
+    if (!connection || !dailyLeaderboardsConfig.enabled) return false;
+
+    const { leaderboardScoresKey, leaderboardResultsKey } =
+      this.getTodaysLeaderboardKeys();
+    const stored = await connection.hget(leaderboardResultsKey, uid);
+    if (stored === null) return false;
+    const entry = JSON.parse(stored) as { timestamp?: number };
+    if (entry.timestamp !== timestamp) return false;
+
+    await connection
+      .multi()
+      .zrem(leaderboardScoresKey, uid)
+      .hdel(leaderboardResultsKey, uid)
+      .exec();
+    return true;
+  }
+
   public async getResults(
     page: number,
     pageSize: number,

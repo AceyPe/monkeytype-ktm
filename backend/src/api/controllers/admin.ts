@@ -65,7 +65,12 @@ export async function getAnticheatEvidence(
   const evidence = await Anticheat.getEvidence(
     req.query.uid,
     req.query.limit,
-    req.query.review === "pending",
+    req.query.review,
+    {
+      search: req.query.search,
+      minWpm: req.query.minWpm,
+      maxWpm: req.query.maxWpm,
+    },
   );
   return new MonkeyResponse(
     "Anticheat evidence retrieved",

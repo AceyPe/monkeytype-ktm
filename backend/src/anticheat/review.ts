@@ -12,13 +12,21 @@ import {
 import * as Bans from "./leaderboard-bans";
 import * as Store from "./store";
 import { ReviewStatus } from "./types";
+import type { DBResult } from "../utils/result";
+import { isContestResultBetter } from "../utils/contest-result";
+import { checkAndUpdatePb, updateLeaderboardPersonalBests } from "../utils/pb";
+import { PersonalBest } from "@monkeytype/schemas/shared";
 
-export type ReviewAction = "accept" | "keep" | "ban" | "unban";
+export type ReviewAction = "accept" | "reject" | "ban" | "unban";
 
 /**
  * Applies an admin's decision on a held attempt:
- *   accept  the attempt goes on its leaderboard (and counts as a personal best)
- *   keep    it stays off its leaderboard
+ *   accept  the attempt goes on its leaderboard (and counts as a personal best);
+ *           a contest ban made from this attempt is lifted
+ *   reject  this attempt stays off its leaderboard; the user is not banned.
+ *           An accepted attempt is taken back off: the contest best, the
+ *           personal best and today's daily entry it set fall back to the
+ *           user's next best (a daily entry is removed, not replaced).
  *   ban     practice: this attempt stays off for good, nothing else changes.
  *           contest: the user is removed from that contest's leaderboard
  *           (all their entries) until unbanned.
@@ -49,6 +57,12 @@ export async function reviewAttempt(
         held.leaderboard.contestId,
         held.result,
       );
+      if (held.status === "banned") {
+        await Bans.removeBan(
+          uid,
+          Bans.contestBanKey(held.leaderboard.contestId),
+        );
+      }
     } else {
       await acceptPractice(uid, held, dailyLeaderboardsConfig);
     }
@@ -58,6 +72,18 @@ export async function reviewAttempt(
     return "Attempt accepted";
   }
 
+  if (action === "reject" && held.status === "accepted") {
+    if (held.leaderboard.kind === "contest") {
+      await rejectAcceptedContest(uid, held.leaderboard.contestId, held);
+    } else {
+      await rejectAcceptedPractice(uid, held, dailyLeaderboardsConfig);
+    }
+    await setStatus("rejected");
+    // accepting forgave it: it counts toward flagging the user again
+    await Store.unforgiveSuspicious(uid);
+    return "Attempt rejected and taken off the leaderboard";
+  }
+
   if (held.status === "accepted") {
     throw new MonkeyError(
       409,
@@ -65,9 +91,13 @@ export async function reviewAttempt(
     );
   }
 
-  if (action === "keep") {
-    await setStatus("kept");
-    return "Attempt kept off the leaderboard";
+  if (action === "reject") {
+    if (held.status === "banned" && held.leaderboard.kind === "contest") {
+      // rejecting is about this attempt only: lift an older contest ban
+      await Bans.removeBan(uid, Bans.contestBanKey(held.leaderboard.contestId));
+    }
+    await setStatus("rejected");
+    return "Attempt rejected (kept off the leaderboard)";
   }
 
   if (action === "ban") {
@@ -89,10 +119,160 @@ export async function reviewAttempt(
   if (held.leaderboard.kind === "contest") {
     await Bans.removeBan(uid, Bans.contestBanKey(held.leaderboard.contestId));
   }
-  await setStatus("kept");
+  await setStatus("rejected");
   return held.leaderboard.kind === "contest"
     ? "Contest ban lifted (this attempt stays off the leaderboard)"
     : "Ban lifted (this attempt stays off the leaderboard)";
+}
+
+/** Stored results omit default values (see buildDbResult); PBs need them. */
+function withDefaults(stored: DBResult): DBResult & {
+  language: string;
+  difficulty: NonNullable<DBResult["difficulty"]>;
+  lazyMode: boolean;
+  numbers: boolean;
+  punctuation: boolean;
+  funbox: NonNullable<DBResult["funbox"]>;
+  tags: NonNullable<DBResult["tags"]>;
+} {
+  return {
+    ...stored,
+    language: stored.language ?? "english",
+    difficulty: stored.difficulty ?? "normal",
+    lazyMode: stored.lazyMode ?? false,
+    numbers: stored.numbers ?? false,
+    punctuation: stored.punctuation ?? false,
+    funbox: stored.funbox ?? [],
+    tags: stored.tags ?? [],
+  };
+}
+
+/**
+ * Takes an accepted contest attempt back off: if it is still the user's best,
+ * their best becomes the next best attempt in their history that wasn't held
+ * back (or they leave the contest's results when there is none).
+ */
+async function rejectAcceptedContest(
+  uid: string,
+  contestId: string,
+  held: Store.HeldAttempt,
+): Promise<void> {
+  const best = await ContestResultDAL.getBestContestResult(uid, contestId);
+  if (best === null || best.timestamp !== held.result.timestamp) return;
+
+  const off = new Set(
+    await Store.getUnacceptedContestTimestamps(uid, contestId),
+  );
+  off.add(held.result.timestamp);
+  let next: DBResult | null = null;
+  for (const attempt of await ResultDAL.getContestHistory(uid, contestId)) {
+    if (off.has(attempt.timestamp)) continue;
+    if (next === null || isContestResultBetter(attempt, next)) next = attempt;
+  }
+  await ContestResultDAL.setBestContestResult(uid, contestId, next);
+}
+
+/**
+ * Takes an accepted practice attempt back off: its personal best falls back
+ * to the best earlier result of the same kind, and its entry on today's daily
+ * leaderboard is removed.
+ */
+async function rejectAcceptedPractice(
+  uid: string,
+  held: Store.HeldAttempt,
+  dailyLeaderboardsConfig: Configuration["dailyLeaderboards"],
+): Promise<void> {
+  const result = withDefaults(held.result);
+
+  if (held.resultId !== undefined) {
+    await ResultDAL.unmarkResultAsPb(uid, held.resultId);
+  }
+  if (held.pbEligible === true) {
+    await rebuildPersonalBest(uid, result, held.resultId);
+  }
+
+  if (
+    held.dailyEligible === true &&
+    held.dayTimestamp === getCurrentDayTimestamp()
+  ) {
+    const daily = getDailyLeaderboard(
+      result.language,
+      result.mode,
+      result.mode2,
+      dailyLeaderboardsConfig,
+    );
+    await daily?.removeResult(uid, result.timestamp, dailyLeaderboardsConfig);
+  }
+}
+
+type PbResult = ReturnType<typeof withDefaults>;
+
+function samePbKind(a: PbResult, b: PersonalBest | PbResult): boolean {
+  return (
+    a.language === b.language &&
+    a.difficulty === b.difficulty &&
+    a.punctuation === (b.punctuation ?? false) &&
+    a.numbers === (b.numbers ?? false) &&
+    a.lazyMode === (b.lazyMode ?? false)
+  );
+}
+
+/**
+ * If the rejected result is still the personal best of its kind, replaces it
+ * with the best of the user's other results that set a personal best.
+ */
+async function rebuildPersonalBest(
+  uid: string,
+  result: PbResult,
+  resultId: string | undefined,
+): Promise<void> {
+  const user = await UserDAL.getPartialUser(uid, "reject accepted attempt", [
+    "personalBests",
+    "lbPersonalBests",
+  ]);
+  const personalBests = user.personalBests;
+  const byMode = personalBests?.[result.mode] as
+    | Record<string, PersonalBest[] | undefined>
+    | undefined;
+  const list = byMode?.[result.mode2];
+  const index =
+    list?.findIndex((pb) => samePbKind(result, pb) && pb.wpm === result.wpm) ??
+    -1;
+  // beaten since (or never a personal best): nothing to take back
+  if (personalBests === undefined || list === undefined || index === -1) return;
+  list.splice(index, 1);
+
+  for (const earlier of await ResultDAL.getPbResults(
+    uid,
+    result.mode,
+    result.mode2,
+  )) {
+    if (resultId !== undefined && earlier._id.toHexString() === resultId) {
+      continue;
+    }
+    const candidate = withDefaults(earlier);
+    if (!samePbKind(result, candidate)) continue;
+    checkAndUpdatePb(personalBests, undefined, candidate);
+  }
+
+  // the language's all-time leaderboard entry, if this result was it
+  let lbPersonalBests = user.lbPersonalBests;
+  const lbByMode = lbPersonalBests?.[result.mode as "time"] as
+    | Record<string, Record<string, PersonalBest> | undefined>
+    | undefined;
+  const lbEntries = lbByMode?.[result.mode2];
+  if (
+    lbPersonalBests !== undefined &&
+    lbEntries?.[result.language]?.wpm === result.wpm
+  ) {
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- keyed by language
+    delete lbEntries[result.language];
+    lbPersonalBests =
+      updateLeaderboardPersonalBests(personalBests, lbPersonalBests, result) ??
+      lbPersonalBests;
+  }
+
+  await UserDAL.setPersonalBests(uid, personalBests, lbPersonalBests);
 }
 
 /** Personal best (feeds the all-time leaderboards) and, same day only, the daily leaderboard. */
@@ -115,18 +295,7 @@ async function acceptPractice(
     "discordId",
     "inventory",
   ]);
-  // stored results omit default values (see buildDbResult); PBs need them
-  const stored = held.result;
-  const result = {
-    ...stored,
-    language: stored.language ?? "english",
-    difficulty: stored.difficulty ?? "normal",
-    lazyMode: stored.lazyMode ?? false,
-    numbers: stored.numbers ?? false,
-    punctuation: stored.punctuation ?? false,
-    funbox: stored.funbox ?? [],
-    tags: stored.tags ?? [],
-  };
+  const result = withDefaults(held.result);
 
   if (held.pbEligible !== true) return;
   const isPb = await UserDAL.checkIfPb(uid, user, result);

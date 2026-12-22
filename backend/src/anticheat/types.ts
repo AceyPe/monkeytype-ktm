@@ -51,4 +51,13 @@ export type HeldLeaderboard =
   | { kind: "contest"; contestId: string }
   | { kind: "practice"; language: string; mode: string; mode2: string };
 
-export type ReviewStatus = "pending" | "accepted" | "kept" | "banned";
+/** "kept" is the older name of "rejected"; "banned" is no longer set from the dashboard. */
+export type ReviewStatus =
+  | "pending"
+  | "accepted"
+  | "rejected"
+  | "kept"
+  | "banned";
+
+/** The statuses the dashboard lists under "rejected". */
+export const REJECTED_STATUSES: ReviewStatus[] = ["rejected", "kept", "banned"];

@@ -115,7 +115,7 @@ describe("reviewAttempt", () => {
       );
       await reviewAttempt(evidenceId, "unban", admin, dailyConfig);
       expect(removeBan).toHaveBeenCalledWith(uid, "contest:c1");
-      expect(status()).toBe("kept");
+      expect(status()).toBe("rejected");
     });
   });
 
@@ -187,16 +187,161 @@ describe("reviewAttempt", () => {
     });
   });
 
-  it("an accepted attempt can't be kept or banned afterwards", async () => {
+  it("reject keeps the attempt off without banning the user", async () => {
+    getEvidence.mockResolvedValue(evidence({ leaderboard: contest }));
+    await reviewAttempt(evidenceId, "reject", admin, dailyConfig);
+    expect(addBan).not.toHaveBeenCalled();
+    expect(upsert).not.toHaveBeenCalled();
+    expect(status()).toBe("rejected");
+  });
+
+  it("reject lifts a contest ban made from the attempt", async () => {
+    getEvidence.mockResolvedValue(
+      evidence({ leaderboard: contest, status: "banned" }),
+    );
+    await reviewAttempt(evidenceId, "reject", admin, dailyConfig);
+    expect(removeBan).toHaveBeenCalledWith(uid, "contest:c1");
+    expect(status()).toBe("rejected");
+  });
+
+  it("accepting a banned contest attempt lifts the ban", async () => {
+    getEvidence.mockResolvedValue(
+      evidence({ leaderboard: contest, status: "banned" }),
+    );
+    await reviewAttempt(evidenceId, "accept", admin, dailyConfig);
+    expect(upsert).toHaveBeenCalled();
+    expect(removeBan).toHaveBeenCalledWith(uid, "contest:c1");
+    expect(status()).toBe("accepted");
+  });
+
+  it("an accepted attempt can't be banned afterwards", async () => {
     getEvidence.mockResolvedValue(
       evidence({ leaderboard: contest, status: "accepted" }),
     );
     await expect(
-      reviewAttempt(evidenceId, "keep", admin, dailyConfig),
+      reviewAttempt(evidenceId, "ban", admin, dailyConfig),
     ).rejects.toThrow("already accepted");
     await expect(
       reviewAttempt(evidenceId, "accept", admin, dailyConfig),
     ).resolves.toBe("Already accepted");
     expect(upsert).not.toHaveBeenCalled();
+  });
+
+  describe("rejecting an accepted attempt", () => {
+    const unforgive = vi
+      .spyOn(Store, "unforgiveSuspicious")
+      .mockResolvedValue();
+    const getBest = vi.spyOn(ContestResultDAL, "getBestContestResult");
+    const setBest = vi
+      .spyOn(ContestResultDAL, "setBestContestResult")
+      .mockResolvedValue();
+    const unaccepted = vi
+      .spyOn(Store, "getUnacceptedContestTimestamps")
+      .mockResolvedValue([]);
+    const history = vi.spyOn(ResultDAL, "getContestHistory");
+    const unmarkPb = vi
+      .spyOn(ResultDAL, "unmarkResultAsPb")
+      .mockResolvedValue();
+    const pbResults = vi.spyOn(ResultDAL, "getPbResults");
+    const setPbs = vi.spyOn(UserDAL, "setPersonalBests").mockResolvedValue();
+
+    beforeEach(() => {
+      for (const m of [
+        unforgive,
+        getBest,
+        setBest,
+        history,
+        pbResults,
+        setPbs,
+      ]) {
+        m.mockClear();
+      }
+    });
+
+    it("contest: the best falls back to the next best attempt that wasn't held back", async () => {
+      getEvidence.mockResolvedValue(
+        evidence({ leaderboard: contest, status: "accepted" }),
+      );
+      getBest.mockResolvedValue({ ...result, contestId: "c1" });
+      unaccepted.mockResolvedValue([3000]);
+      const slow = { ...result, _id: new ObjectId(), wpm: 80, timestamp: 2000 };
+      const heldBack = {
+        ...result,
+        _id: new ObjectId(),
+        wpm: 150,
+        timestamp: 3000,
+      };
+      history.mockResolvedValue([result, slow, heldBack]);
+
+      await reviewAttempt(evidenceId, "reject", admin, dailyConfig);
+      expect(setBest).toHaveBeenCalledWith(uid, "c1", slow);
+      expect(status()).toBe("rejected");
+      expect(unforgive).toHaveBeenCalledWith(uid);
+    });
+
+    it("contest: leaves the best alone when a later attempt beat it", async () => {
+      getEvidence.mockResolvedValue(
+        evidence({ leaderboard: contest, status: "accepted" }),
+      );
+      getBest.mockResolvedValue({
+        ...result,
+        timestamp: 5000,
+        contestId: "c1",
+      });
+      await reviewAttempt(evidenceId, "reject", admin, dailyConfig);
+      expect(setBest).not.toHaveBeenCalled();
+      expect(status()).toBe("rejected");
+    });
+
+    it("practice: the personal best falls back and the daily entry is removed", async () => {
+      const pb = (wpm: number) => ({
+        wpm,
+        acc: 97,
+        raw: 125,
+        consistency: 80,
+        language: "english",
+        difficulty: "normal",
+        punctuation: false,
+        numbers: false,
+        lazyMode: false,
+        timestamp: 1,
+      });
+      getUser.mockResolvedValueOnce({
+        uid,
+        personalBests: { time: { "60": [pb(120)] } },
+        lbPersonalBests: { time: { "60": { english: pb(120) } } },
+      } as any);
+      const earlier = {
+        ...result,
+        _id: new ObjectId(),
+        wpm: 90,
+        rawWpm: 95,
+        timestamp: 500,
+        isPb: true,
+      };
+      pbResults.mockResolvedValue([earlier]);
+      const dailyRemove = vi.fn().mockResolvedValue(true);
+      getDaily.mockReturnValueOnce({ removeResult: dailyRemove } as any);
+      getEvidence.mockResolvedValue(
+        evidence({
+          leaderboard: practice,
+          status: "accepted",
+          resultId: "r1",
+          pbEligible: true,
+          dailyEligible: true,
+          dayTimestamp: getCurrentDayTimestamp(),
+        }),
+      );
+
+      await reviewAttempt(evidenceId, "reject", admin, dailyConfig);
+
+      expect(unmarkPb).toHaveBeenCalledWith(uid, "r1");
+      const [, pbs, lbPbs] = setPbs.mock.calls[0] as any;
+      expect(pbs.time["60"]).toHaveLength(1);
+      expect(pbs.time["60"][0].wpm).toBe(90);
+      expect(lbPbs.time["60"].english.wpm).toBe(90);
+      expect(dailyRemove).toHaveBeenCalledWith(uid, 1000, dailyConfig);
+      expect(status()).toBe("rejected");
+    });
   });
 });

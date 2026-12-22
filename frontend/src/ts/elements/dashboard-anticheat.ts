@@ -13,11 +13,12 @@ import type {
 
 type FlaggedUser = GetAnticheatFlagsResponse["data"][number];
 type Evidence = GetAnticheatEvidenceResponse["data"][number];
-type View = "pending" | "flagged" | "recent";
+type View = "pending" | "flagged" | "accepted" | "rejected";
+type ReviewStatus = NonNullable<Evidence["review"]>["status"];
 type ReviewAction = ReviewAnticheatAttemptRequest["action"];
 
-const RECENT_LIMIT = 50;
 const USER_LIMIT = 30;
+const REVIEWED_LIMIT = 100;
 
 const panel = (): JQuery => $(".page.pageDashboard .anticheatPanel");
 
@@ -26,9 +27,15 @@ const state = {
   loading: false,
   error: undefined as string | undefined,
   flagged: [] as FlaggedUser[],
-  recent: [] as Evidence[],
   /** attempts held off the leaderboards, waiting for a decision */
   pending: [] as Evidence[],
+  /** held attempts an admin put on the leaderboards */
+  accepted: [] as Evidence[],
+  /** filters of the accepted tab, applied by the server */
+  acceptedFilter: { search: "", minWpm: "", maxWpm: "" },
+  acceptedLoading: false,
+  /** held attempts an admin kept off the leaderboards */
+  rejected: [] as Evidence[],
   /** evidence ids with a review request in flight */
   reviewing: new Set<string>(),
   /** the user whose evidence is open in the popup */
@@ -180,32 +187,33 @@ function leaderboardLabel(review: NonNullable<Evidence["review"]>): string {
     : `practice · ${lb.language} ${lb.mode} ${lb.mode2}`;
 }
 
-const statusLabels: Record<NonNullable<Evidence["review"]>["status"], string> =
-  {
-    pending: "held · waiting for review",
-    accepted: "accepted onto the leaderboard",
-    kept: "kept off the leaderboard",
-    banned: "banned",
-  };
+const statusLabels: Record<ReviewStatus, string> = {
+  pending: "held · waiting for review",
+  accepted: "accepted onto the leaderboard",
+  rejected: "rejected · kept off the leaderboard",
+  kept: "rejected · kept off the leaderboard",
+  banned: "rejected · banned (older review)",
+};
+
+function isRejected(status: ReviewStatus | undefined): boolean {
+  return status === "rejected" || status === "kept" || status === "banned";
+}
 
 function reviewHtml(e: Evidence): string {
   const review = e.review;
   if (review === undefined) return "";
   const busy = state.reviewing.has(e.id) ? "disabled" : "";
-  const contest = review.leaderboard.kind === "contest";
   const button = (action: ReviewAction, icon: string, label: string): string =>
     `<button type="button" class="reviewAction" data-id="${escapeHtml(e.id)}" data-action="${action}" ${busy}><i class="fas fa-${icon}"></i> ${label}</button>`;
 
   let actions = "";
-  if (review.status === "pending" || review.status === "kept") {
+  if (review.status === "pending") {
     actions =
-      button("accept", "check", "accept") +
-      (review.status === "pending"
-        ? button("keep", "eye-slash", "keep flagged")
-        : "") +
-      button("ban", "ban", contest ? "ban from contest" : "ban this entry");
-  } else if (review.status === "banned") {
-    actions = button("unban", "undo", contest ? "lift contest ban" : "unban");
+      button("accept", "check", "accept") + button("reject", "times", "reject");
+  } else if (review.status === "accepted") {
+    actions = button("reject", "times", "reject");
+  } else if (isRejected(review.status)) {
+    actions = button("accept", "check", "accept");
   }
 
   const reviewed =
@@ -242,7 +250,10 @@ function evidenceHtml(e: Evidence, showUser: boolean): string {
       : "";
 
   const user = showUser
-    ? `<button type="button" class="textButton openUser" data-uid="${escapeHtml(e.uid)}">${userLabel(e.uid, e.name)}</button>`
+    ? `<button type="button" class="textButton openUser" data-uid="${escapeHtml(e.uid)}">${userLabel(e.uid, e.name)}</button>` +
+      (e.email !== undefined && e.email !== ""
+        ? `<span class="sub">${escapeHtml(e.email)}</span>`
+        : "")
     : "";
 
   return `
@@ -274,6 +285,27 @@ function evidenceHtml(e: Evidence, showUser: boolean): string {
     </div>`;
 }
 
+const emptyMessages: Record<View, string> = {
+  pending: "Nothing waiting for review",
+  flagged: "No flagged users",
+  accepted: "No accepted tests",
+  rejected: "No rejected tests",
+};
+
+/** The evidence the current tab lists (none for flagged users). */
+function shownEvidence(): Evidence[] {
+  switch (state.view) {
+    case "pending":
+      return state.pending;
+    case "accepted":
+      return state.accepted;
+    case "rejected":
+      return state.rejected;
+    case "flagged":
+      return [];
+  }
+}
+
 function renderList(): void {
   const list = panel().find(".anticheatList");
   stopPlayersIn(list[0]);
@@ -301,11 +333,21 @@ function renderList(): void {
     return;
   }
 
-  const items = state.view === "pending" ? state.pending : state.recent;
-  if (items.length === 0) {
+  if (state.view === "accepted" && state.acceptedLoading) {
     list.append(
-      `<div class="empty">${state.view === "pending" ? "Nothing waiting for review" : "No evidence yet"}</div>`,
+      `<div class="loadingInline"><i class="fas fa-circle-notch fa-spin"></i></div>`,
     );
+    return;
+  }
+  const items = shownEvidence();
+  if (items.length === 0 && state.view === "accepted" && hasAcceptedFilter()) {
+    list.append(
+      `<div class="empty">No accepted tests match these filters</div>`,
+    );
+    return;
+  }
+  if (items.length === 0) {
+    list.append(`<div class="empty">${emptyMessages[state.view]}</div>`);
     return;
   }
   for (const e of items) list.append(evidenceHtml(e, true));
@@ -398,6 +440,10 @@ function render(): void {
     "hidden",
     state.loading || state.error !== undefined,
   );
+  el.find(".anticheatFilters").toggleClass(
+    "hidden",
+    state.view !== "accepted" || state.loading || state.error !== undefined,
+  );
   el.find(".anticheatViewButtons button").each(function () {
     $(this).toggleClass("active", $(this).attr("data-view") === state.view);
   });
@@ -485,26 +531,39 @@ async function closeUser(): Promise<void> {
 
 export async function load(): Promise<void> {
   const id = ++requestId;
+  acceptedRequestId++;
+  state.acceptedLoading = false;
   state.loading = true;
   state.error = undefined;
   render();
 
-  const [flags, recent, pending] = await Promise.all([
+  const [flags, pending, accepted, rejected] = await Promise.all([
     Ape.admin.getAnticheatFlags(),
-    Ape.admin.getAnticheatEvidence({ query: { limit: RECENT_LIMIT } }),
     Ape.admin.getAnticheatEvidence({
-      query: { limit: 100, review: "pending" },
+      query: { limit: REVIEWED_LIMIT, review: "pending" },
+    }),
+    Ape.admin.getAnticheatEvidence({ query: acceptedQuery() }),
+    Ape.admin.getAnticheatEvidence({
+      query: { limit: REVIEWED_LIMIT, review: "rejected" },
     }),
   ]);
   if (id !== requestId) return;
 
   state.loading = false;
-  if (flags.status === 200 && recent.status === 200 && pending.status === 200) {
+  if (
+    flags.status === 200 &&
+    pending.status === 200 &&
+    accepted.status === 200 &&
+    rejected.status === 200
+  ) {
     state.flagged = flags.body.data;
-    state.recent = notAccepted(recent.body.data);
     state.pending = pending.body.data;
+    state.accepted = accepted.body.data;
+    state.rejected = rejected.body.data;
   } else {
-    const failed = [flags, recent, pending].find((r) => r.status !== 200);
+    const failed = [flags, pending, accepted, rejected].find(
+      (r) => r.status !== 200,
+    );
     state.error = failed?.body.message ?? "Failed to load anticheat data";
     Notifications.add(state.error, -1);
   }
@@ -512,9 +571,78 @@ export async function load(): Promise<void> {
   if (state.selectedUid !== null) void loadUser(state.selectedUid);
 }
 
-/** Accepted attempts are settled: the dashboard doesn't list them. */
-function notAccepted(evidence: Evidence[]): Evidence[] {
-  return evidence.filter((e) => e.review?.status !== "accepted");
+// ---- accepted tab filters --------------------------------------------------
+
+let acceptedRequestId = 0;
+let filterTimer: ReturnType<typeof setTimeout> | undefined;
+
+function parseWpm(value: string): number | undefined {
+  if (value.trim() === "") return undefined;
+  const wpm = Number(value);
+  return Number.isFinite(wpm) && wpm >= 0 ? wpm : undefined;
+}
+
+function hasAcceptedFilter(): boolean {
+  const f = state.acceptedFilter;
+  return (
+    f.search.trim() !== "" ||
+    parseWpm(f.minWpm) !== undefined ||
+    parseWpm(f.maxWpm) !== undefined
+  );
+}
+
+function acceptedQuery(): {
+  limit: number;
+  review: "accepted";
+  search?: string;
+  minWpm?: number;
+  maxWpm?: number;
+} {
+  const f = state.acceptedFilter;
+  const search = f.search.trim();
+  const minWpm = parseWpm(f.minWpm);
+  const maxWpm = parseWpm(f.maxWpm);
+  return {
+    limit: REVIEWED_LIMIT,
+    review: "accepted",
+    ...(search !== "" ? { search: search.slice(0, 100) } : {}),
+    ...(minWpm !== undefined ? { minWpm } : {}),
+    ...(maxWpm !== undefined ? { maxWpm } : {}),
+  };
+}
+
+/** Reloads only the accepted tab, with its filters. */
+async function loadAccepted(): Promise<void> {
+  const id = ++acceptedRequestId;
+  state.acceptedLoading = true;
+  if (state.view === "accepted" && !state.loading) renderList();
+
+  const response = await Ape.admin.getAnticheatEvidence({
+    query: acceptedQuery(),
+  });
+  if (id !== acceptedRequestId) return;
+
+  state.acceptedLoading = false;
+  if (response.status === 200) {
+    state.accepted = response.body.data;
+  } else {
+    Notifications.add(
+      response.body.message ?? "Failed to load accepted tests",
+      -1,
+    );
+  }
+  if (state.view === "accepted" && !state.loading) renderList();
+}
+
+function onFilterInput(): void {
+  const el = panel();
+  state.acceptedFilter = {
+    search: String(el.find(".filterSearch").val() ?? ""),
+    minWpm: String(el.find(".filterMinWpm").val() ?? ""),
+    maxWpm: String(el.find(".filterMaxWpm").val() ?? ""),
+  };
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => void loadAccepted(), 300);
 }
 
 async function loadUser(uid: string): Promise<void> {
@@ -531,7 +659,7 @@ async function loadUser(uid: string): Promise<void> {
 
   state.userLoading = false;
   if (response.status === 200) {
-    state.userEvidence = notAccepted(response.body.data);
+    state.userEvidence = response.body.data;
   } else {
     Notifications.add(
       response.body.message ?? "Failed to load the user's evidence",
@@ -594,21 +722,19 @@ const flagModal = new SimpleModal({
 
 // ---- reviewing -------------------------------------------------------------
 
-const statusAfter: Record<
-  ReviewAction,
-  NonNullable<Evidence["review"]>["status"]
-> = {
+const statusAfter: Record<ReviewAction, ReviewStatus> = {
   accept: "accepted",
-  keep: "kept",
+  reject: "rejected",
   ban: "banned",
-  unban: "kept",
+  unban: "rejected",
 };
 
 /** Every loaded copy of an attempt (the lists and the popup load their own). */
 function copiesOf(evidenceId: string): Evidence[] {
   return [
     ...state.pending,
-    ...state.recent,
+    ...state.accepted,
+    ...state.rejected,
     ...(state.userEvidence ?? []),
   ].filter((e) => e.id === evidenceId);
 }
@@ -646,9 +772,7 @@ async function review(
       response.status === 200 ? 1 : -1,
     );
   }
-  if (response.status === 200 && action === "accept") {
-    removeEvidence(evidenceId);
-  } else if (response.status === 200) {
+  if (response.status === 200) {
     const reviewedAt = Date.now();
     for (const e of copiesOf(evidenceId)) {
       if (e.review === undefined) continue;
@@ -656,6 +780,7 @@ async function review(
       if (action === "accept" && e.review.status === "accepted") continue;
       e.review = { ...e.review, status: statusAfter[action], reviewedAt };
     }
+    moveEvidence(evidenceId);
   }
   renderReviewRows(evidenceId);
   renderPendingCount();
@@ -664,33 +789,52 @@ async function review(
 }
 
 /**
- * Drops an accepted attempt from every list and removes its cards, leaving
- * the rest of the page (scroll position, open replays) as it is.
+ * Moves a reviewed attempt to the tab of its new status: it leaves the
+ * "to review", "accepted" or "rejected" list it no longer belongs to (its card
+ * there is removed, leaving the rest of the page as it is) and joins the top
+ * of the one it now belongs to.
  */
-function removeEvidence(evidenceId: string): void {
-  const keep = (e: Evidence): boolean => e.id !== evidenceId;
-  state.pending = state.pending.filter(keep);
-  state.recent = state.recent.filter(keep);
-  if (state.userEvidence !== null) {
-    state.userEvidence = state.userEvidence.filter(keep);
-  }
+function moveEvidence(evidenceId: string): void {
+  const evidence = copiesOf(evidenceId)[0];
+  const status = evidence?.review?.status;
+  if (evidence === undefined || status === undefined) return;
 
-  panel()
-    .add(userModal.getModal())
-    .find(".evidenceCard")
-    .filter((_, card) => card.dataset["id"] === evidenceId)
-    .each((_, card) => {
-      stopPlayersIn(card);
-      card.remove();
-    });
+  const lists = {
+    pending: status === "pending",
+    accepted: status === "accepted",
+    rejected: isRejected(status),
+  } as const;
+  for (const [view, belongs] of Object.entries(lists) as [
+    keyof typeof lists,
+    boolean,
+  ][]) {
+    const list = state[view];
+    const has = list.some((e) => e.id === evidenceId);
+    if (has && !belongs) {
+      state[view] = list.filter((e) => e.id !== evidenceId);
+      if (state.view === view) {
+        panel()
+          .find(".anticheatList .evidenceCard")
+          .filter((_, card) => card.dataset["id"] === evidenceId)
+          .each((_, card) => {
+            stopPlayersIn(card);
+            card.remove();
+          });
+      }
+    } else if (!has && belongs) {
+      // never the tab on screen (an attempt only leaves the tab it's shown
+      // in), so the list redraws with it on the next visit
+      state[view] = [evidence, ...list];
+    }
+  }
 
   // show the "nothing here" message when the last card goes
-  const shown = state.view === "pending" ? state.pending : state.recent;
-  if (state.view !== "flagged" && shown.length === 0 && !state.loading) {
+  if (
+    state.view !== "flagged" &&
+    shownEvidence().length === 0 &&
+    !state.loading
+  ) {
     renderList();
-  }
-  if (state.userEvidence?.length === 0 && !state.userLoading) {
-    renderDetail();
   }
 }
 
@@ -731,28 +875,11 @@ const acceptAllModal = new SimpleModal({
   text: "",
   beforeInitFn: (popup) => {
     const count = popup.parameters[0] as string;
-    popup.text = `Accept all ${count} held attempt${count === "1" ? "" : "s"} shown for this user onto their leaderboards? Attempts you kept flagged or banned are not touched.`;
+    popup.text = `Accept all ${count} held attempt${count === "1" ? "" : "s"} shown for this user onto their leaderboards? Attempts you rejected are not touched.`;
   },
   execFn: async () => {
     void acceptAll();
     return { status: 1, message: "Accepting", showNotification: false };
-  },
-});
-
-const banModal = new SimpleModal({
-  id: "anticheatBanAttempt",
-  title: "Ban",
-  buttonText: "ban",
-  text: "",
-  beforeInitFn: (popup) => {
-    const contest = popup.parameters[1] === "contest";
-    popup.text = contest
-      ? "Ban this user from the contest's leaderboard? All their entries in this contest are hidden until the ban is lifted."
-      : "Ban this entry? It stays off the leaderboard for good; the user's other scores are unaffected.";
-  },
-  execFn: async (popup) => {
-    void review(popup.parameters[0] as string, "ban");
-    return { status: 1, message: "Banning", showNotification: false };
   },
 });
 
@@ -802,14 +929,6 @@ function onReviewActionClick(this: HTMLElement): void {
   const id = $(this).attr("data-id");
   const action = $(this).attr("data-action") as ReviewAction | undefined;
   if (id === undefined || action === undefined) return;
-  if (action === "ban") {
-    const evidence = copiesOf(id)[0];
-    banModal.show(
-      [id, evidence?.review?.leaderboard.kind ?? ""],
-      userModal.isOpen() ? { modalChain: userModal } : {},
-    );
-    return;
-  }
   void review(id, action);
 }
 
@@ -827,6 +946,15 @@ $(".page.pageDashboard")
   })
   .on("click", ".anticheatPanel .anticheatRefresh", () => {
     void load();
+  })
+  .on(
+    "input",
+    ".anticheatPanel .filterSearch, .anticheatPanel .filterMinWpm, .anticheatPanel .filterMaxWpm",
+    onFilterInput,
+  )
+  .on("click", ".anticheatPanel .filterClear", () => {
+    panel().find(".anticheatFilters input").val("");
+    onFilterInput();
   })
   .on("click", ".anticheatPanel .reviewAction", onReviewActionClick)
   .on("click", ".anticheatPanel .showReplay", onShowReplayClick)

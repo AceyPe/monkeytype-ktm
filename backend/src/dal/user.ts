@@ -1838,3 +1838,20 @@ export async function getFriends(uid: string): Promise<DBFriend[]> {
     ],
   );
 }
+
+/** Overwrites the user's personal bests (after an accepted attempt is taken back). */
+export async function setPersonalBests(
+  uid: string,
+  personalBests: DBUser["personalBests"],
+  lbPersonalBests: DBUser["lbPersonalBests"],
+): Promise<void> {
+  await getUsersCollection().updateOne(
+    { uid },
+    {
+      $set: {
+        personalBests,
+        ...(lbPersonalBests !== undefined ? { lbPersonalBests } : {}),
+      },
+    },
+  );
+}

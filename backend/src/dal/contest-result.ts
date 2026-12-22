@@ -234,3 +234,25 @@ export async function getContestLeaderboard(
     count: scoped.count,
   };
 }
+
+/**
+ * Sets the user's best attempt of a contest (one from their test history),
+ * or removes them from the contest's results when there is none.
+ */
+export async function setBestContestResult(
+  uid: string,
+  contestId: string,
+  result: (DBResult & { contest?: unknown }) | null,
+): Promise<void> {
+  await ensureIndexes();
+  if (result === null) {
+    await getContestResultsCollection().deleteOne({ uid, contestId });
+    return;
+  }
+  const { _id: _historyId, contest: _contest, ...rest } = result;
+  await getContestResultsCollection().replaceOne(
+    { uid, contestId },
+    { ...rest, uid, contestId },
+    { upsert: true },
+  );
+}

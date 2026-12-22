@@ -152,3 +152,32 @@ export async function markResultAsPb(uid: string, id: string): Promise<void> {
     { $set: { isPb: true } },
   );
 }
+
+export async function unmarkResultAsPb(uid: string, id: string): Promise<void> {
+  await getResultCollection().updateOne(
+    { uid, _id: new ObjectId(id) },
+    { $unset: { isPb: "" } },
+  );
+}
+
+/** Every attempt of a contest in the user's test history. */
+export async function getContestHistory(
+  uid: string,
+  contestId: string,
+): Promise<DBResult[]> {
+  return await getResultCollection()
+    .find({ uid, "contest.id": contestId } as Record<string, unknown>)
+    .toArray();
+}
+
+/** The user's results that set a personal best in this mode, oldest first. */
+export async function getPbResults(
+  uid: string,
+  mode: string,
+  mode2: string,
+): Promise<DBResult[]> {
+  return await getResultCollection()
+    .find({ uid, mode, mode2, isPb: true } as Record<string, unknown>)
+    .sort({ timestamp: 1 })
+    .toArray();
+}

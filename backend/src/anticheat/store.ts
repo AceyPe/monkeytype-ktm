@@ -8,6 +8,7 @@ import {
   DBUserAnticheat,
   HeldLeaderboard,
   ResultSource,
+  REJECTED_STATUSES,
   ReviewStatus,
 } from "./types";
 
@@ -161,16 +162,68 @@ export async function forgiveSuspicious(uid: string): Promise<void> {
   );
 }
 
-/** One user's evidence, or with no uid the most recent across all users. */
+/** A rejected attempt was accepted before: count it as suspicious again. */
+export async function unforgiveSuspicious(uid: string): Promise<void> {
+  await getUsersCollection().updateOne(
+    { uid },
+    { $inc: { "anticheat.suspicious": 1 } },
+  );
+}
+
+/** Timestamps of the user's attempts in a contest held off it and not accepted. */
+export async function getUnacceptedContestTimestamps(
+  uid: string,
+  contestId: string,
+): Promise<number[]> {
+  const held = await getEvidenceCollection()
+    .find(
+      {
+        uid,
+        "review.leaderboard.kind": "contest",
+        "review.leaderboard.contestId": contestId,
+        "review.status": { $ne: "accepted" },
+      },
+      { projection: { "review.result.timestamp": 1 } },
+    )
+    .toArray();
+  return held.flatMap((e) =>
+    e.review?.result.timestamp !== undefined ? [e.review.result.timestamp] : [],
+  );
+}
+
+/**
+ * One user's evidence, or with no uid the most recent across all users.
+ * With review, only attempts held for review that ended that way.
+ */
 export async function getEvidence(
   uid: string | undefined,
   limit: number,
-  pendingOnly = false,
-): Promise<(DBAnticheatEvidence & { name?: string })[]> {
+  review?: "pending" | "accepted" | "rejected",
+  filters: { search?: string; minWpm?: number; maxWpm?: number } = {},
+): Promise<(DBAnticheatEvidence & { name?: string; email?: string })[]> {
   await ensureIndexes();
+  let uids: string[] | undefined;
+  if (filters.search !== undefined) {
+    uids = await findUids(filters.search);
+    if (uid !== undefined) uids = uids.filter((u) => u === uid);
+    if (uids.length === 0) return [];
+  }
+  const wpm = {
+    ...(filters.minWpm !== undefined ? { $gte: filters.minWpm } : {}),
+    ...(filters.maxWpm !== undefined ? { $lte: filters.maxWpm } : {}),
+  };
   const filter = {
-    ...(uid !== undefined ? { uid } : {}),
-    ...(pendingOnly ? { "review.status": "pending" as const } : {}),
+    ...(uids !== undefined
+      ? { uid: { $in: uids } }
+      : uid !== undefined
+        ? { uid }
+        : {}),
+    ...(Object.keys(wpm).length > 0 ? { wpm } : {}),
+    ...(review === "rejected"
+      ? { "review.status": { $in: REJECTED_STATUSES } }
+      : review !== undefined
+        ? { "review.status": review }
+        : {}),
   };
   const evidence = await getEvidenceCollection()
     .find(filter, {
@@ -180,12 +233,43 @@ export async function getEvidence(
     .limit(limit)
     .toArray();
 
-  const uids = [...new Set(evidence.map((e) => e.uid))];
+  const evidenceUids = [...new Set(evidence.map((e) => e.uid))];
   const users = await getUsersCollection()
-    .find({ uid: { $in: uids } }, { projection: { uid: 1, name: 1 } })
+    .find(
+      { uid: { $in: evidenceUids } },
+      { projection: { uid: 1, name: 1, email: 1 } },
+    )
     .toArray();
-  const names = new Map(users.map((u) => [u.uid, u.name]));
-  return evidence.map((e) => ({ ...e, name: names.get(e.uid) }));
+  const byUid = new Map(users.map((u) => [u.uid, u]));
+  return evidence.map((e) => ({
+    ...e,
+    name: byUid.get(e.uid)?.name,
+    email: byUid.get(e.uid)?.email,
+  }));
+}
+
+const escapeRegex = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Users whose username, first or last name, email or uid contains text. */
+async function findUids(text: string): Promise<string[]> {
+  const pattern = { $regex: escapeRegex(text), $options: "i" };
+  const users = await getUsersCollection()
+    .find(
+      {
+        $or: [
+          { name: pattern },
+          { firstName: pattern },
+          { lastName: pattern },
+          { email: pattern },
+          { uid: text },
+        ],
+      },
+      { projection: { uid: 1 } },
+    )
+    .limit(500)
+    .toArray();
+  return users.map((u) => u.uid);
 }
 
 /** Updates the user's counters and speed baseline as the service decided. */
