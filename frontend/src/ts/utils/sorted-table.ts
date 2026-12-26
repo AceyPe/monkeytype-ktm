@@ -135,6 +135,14 @@ export class SortedTable<T> {
       }),
     );
   }
+  /** Rebuilds the row of one entry in place, without re-rendering the body. */
+  public refreshRow(source: T): void {
+    const data = this.data.find((it) => it.source === source);
+    if (data === undefined) return;
+    const element = this.buildRow(source);
+    data.element?.replaceWith(element);
+    data.element = element;
+  }
   protected getData(): { source: T; element?: HTMLTableRowElement }[] {
     return this.data;
   }

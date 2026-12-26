@@ -1383,7 +1383,8 @@ $(".pageAccount").on("click", ".resultHideButton", async (event) => {
   // hiding takes back a personal best it set
   if (hidden !== null) result.isPb = undefined;
   Notifications.add(hide ? "Test hidden" : "Test shown again", 1);
-  await update();
+  // swap just this row in place instead of re-rendering the whole page
+  historyTable.refreshRow(result);
 });
 
 /** Marks the page as an admin's read-only view of another user, or clears it. */
