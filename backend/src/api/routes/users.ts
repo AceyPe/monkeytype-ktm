@@ -29,6 +29,15 @@ export default s.router(usersContract, {
   getAsAdmin: {
     handler: async (r) => callController(UserController.getUserAsAdmin)(r),
   },
+  getAdminNotes: {
+    handler: async (r) => callController(UserController.getAdminNotes)(r),
+  },
+  addAdminNote: {
+    handler: async (r) => callController(UserController.addAdminNote)(r),
+  },
+  deleteAdminNote: {
+    handler: async (r) => callController(UserController.deleteAdminNote)(r),
+  },
   listUsers: {
     handler: async (r) => callController(UserController.listUsers)(r),
   },

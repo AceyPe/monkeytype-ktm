@@ -34,6 +34,8 @@ export async function getSiteStats(): Promise<SiteStats> {
     db
       .collection("results")
       .aggregate<{ averageWpm: number; wordsTyped: number }>([
+        // hidden results don't count anywhere
+        { $match: { hidden: { $exists: false } } },
         {
           $group: {
             _id: null,

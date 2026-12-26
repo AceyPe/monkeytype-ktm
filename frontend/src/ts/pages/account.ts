@@ -69,6 +69,23 @@ function resultTypeLabel(result: SnapshotResult<Mode>): string {
 }
 
 /** Lists practice and every contest found in the loaded results. */
+/** Hidden from the user (by an admin or the anticheat review); only admins get these. */
+function isHiddenResult(result: SnapshotResult<Mode>): boolean {
+  return result.hidden !== undefined;
+}
+
+/** Admin view only: the button that hides the result from the user, or shows it again. */
+function hideButtonHtml(result: SnapshotResult<Mode>): string {
+  if (!AccountView.isViewingOtherUser()) return "";
+  if (result.hidden?.by === "anticheat") {
+    return `<span class="resultHiddenTag anticheat" aria-label="Rejected by the anti-cheat review: hidden from the user, their stats and the leaderboards. Accept it in the anti-cheat dashboard to show it again." data-balloon-pos="up" data-balloon-length="large"><i class="fas fa-fw fa-shield-alt"></i> rejected</span>`;
+  }
+  if (result.hidden?.by === "admin") {
+    return `<button class="resultHideButton hiddenResult" data-result-id="${result._id}" aria-label="Hidden from the user, their stats and the leaderboards. Click to show it again." data-balloon-pos="up" data-balloon-length="large"><i class="fas fa-fw fa-eye-slash"></i> unhide</button>`;
+  }
+  return `<button class="resultHideButton" data-result-id="${result._id}" aria-label="Hide from the user, their stats and the leaderboards (admins still see it)" data-balloon-pos="up" data-balloon-length="large"><i class="fas fa-fw fa-eye-slash"></i> hide</button>`;
+}
+
 function updateTypeFilterOptions(results: SnapshotResult<Mode>[]): void {
   const contests = new Map<string, string>();
   for (const result of results) {
@@ -211,6 +228,8 @@ function buildResultRow(result: SnapshotResult<Mode>): HTMLTableRowElement {
   const element = document.createElement("tr");
   element.classList.add("resultRow");
   element.dataset["id"] = result._id;
+  if (isHiddenResult(result)) element.classList.add("hiddenResult");
+  const hideButton = hideButtonHtml(result);
 
   if (isPartialResult(result)) {
     // only the time, the mode and sometimes the wpm of this attempt are known
@@ -234,6 +253,7 @@ function buildResultRow(result: SnapshotResult<Mode>): HTMLTableRowElement {
     <td>${format(date, "dd MMM yyyy")}<br>
     ${format(date, "HH:mm")}
     </td>
+    <td class="adminOnlyColumn">${hideButton}</td>
     `;
     return element;
   }
@@ -256,6 +276,7 @@ function buildResultRow(result: SnapshotResult<Mode>): HTMLTableRowElement {
     <td>${format(date, "dd MMM yyyy")}<br>
     ${format(date, "HH:mm")}
     </td>
+    <td class="adminOnlyColumn">${hideButton}</td>
     `;
 
   return element;
@@ -606,6 +627,8 @@ async function fillContent(): Promise<void> {
 
     // listed in the table, but it has no stats for the averages and charts
     if (isPartialResult(result)) return;
+    // hidden results are listed for admins but never counted
+    if (isHiddenResult(result)) return;
 
     totalEstimatedWords += Math.round((result.wpm / 60) * result.testDuration);
 
@@ -1311,6 +1334,56 @@ $(".pageAccount button.loadMoreResults").on("click", async () => {
   await downloadResults(offset);
   await fillContent();
   Loader.hide();
+});
+
+$(".pageAccount").on("click", ".resultHideButton", async (event) => {
+  const target = $(event.currentTarget);
+  const viewedUid = AccountView.getViewedUid();
+  const resultId = target.attr("data-result-id");
+  if (viewedUid === undefined || resultId === undefined) return;
+  if (target.prop("disabled") === true) return;
+
+  const result = AccountView.getAccountSnapshot()?.results?.find(
+    (it) => it._id === resultId,
+  );
+  if (result === undefined) return;
+  const hide = !isHiddenResult(result);
+  if (
+    hide &&
+    !confirm(
+      "Hide this test? The user won't see it any more, and it won't count in their stats, the site stats or any leaderboard. Admins still see it here and can show it again.",
+    )
+  ) {
+    return;
+  }
+
+  target.prop("disabled", true);
+  Loader.show();
+  const response = await Ape.results.setHiddenAsAdmin({
+    params: { uid: viewedUid, resultId },
+    body: { hidden: hide },
+  });
+  Loader.hide();
+  target.prop("disabled", false);
+
+  if (response.status !== 200) {
+    Notifications.add(
+      `Failed to ${hide ? "hide" : "show"} the test: ${response.body.message}`,
+      -1,
+    );
+    return;
+  }
+
+  const hidden = response.body.data.hidden;
+  if (hidden === null) {
+    delete result.hidden;
+  } else {
+    result.hidden = hidden;
+  }
+  // hiding takes back a personal best it set
+  if (hidden !== null) result.isPb = undefined;
+  Notifications.add(hide ? "Test hidden" : "Test shown again", 1);
+  await update();
 });
 
 /** Marks the page as an admin's read-only view of another user, or clears it. */

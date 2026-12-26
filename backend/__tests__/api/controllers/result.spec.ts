@@ -76,6 +76,7 @@ describe("result controller test", () => {
         limit: 1000,
         offset: 0,
         onOrAfterTimestamp: NaN,
+        includeHidden: false,
       });
     });
     it("should get results filter by onOrAfterTimestamp", async () => {
@@ -95,6 +96,7 @@ describe("result controller test", () => {
         limit: 1000,
         offset: 0,
         onOrAfterTimestamp: now,
+        includeHidden: false,
       });
     });
     it("should get with limit and offset", async () => {
@@ -111,6 +113,7 @@ describe("result controller test", () => {
         limit: 250,
         offset: 500,
         onOrAfterTimestamp: NaN,
+        includeHidden: false,
       });
     });
     it("should fail exceeding max limit for regular user", async () => {
@@ -147,6 +150,7 @@ describe("result controller test", () => {
         limit: 800,
         offset: 600,
         onOrAfterTimestamp: NaN,
+        includeHidden: false,
       });
     });
     it("should get results if offset/limit is partly outside the max limit", async () => {
@@ -164,6 +168,7 @@ describe("result controller test", () => {
         limit: 10, //limit is reduced to stay within max limit
         offset: 990,
         onOrAfterTimestamp: NaN,
+        includeHidden: false,
       });
     });
     it("should fail exceeding 1k limit", async () => {
@@ -220,6 +225,7 @@ describe("result controller test", () => {
         limit: 100,
         offset: 900,
         onOrAfterTimestamp: NaN,
+        includeHidden: false,
       });
     });
     it("should fail exceeding max limit for premium user if premium is globally disabled", async () => {
@@ -255,6 +261,7 @@ describe("result controller test", () => {
         limit: 1000, //the default limit for regular users
         offset: 0,
         onOrAfterTimestamp: NaN,
+        includeHidden: false,
       });
     });
     it("should fail with unknown query parameters", async () => {
@@ -422,7 +429,8 @@ describe("result controller test", () => {
       expect(body.message).toEqual("All results deleted");
       expect(body.data).toBeNull();
 
-      expect(deleteAllMock).toHaveBeenCalledWith(uid);
+      // hidden results stay for admins
+      expect(deleteAllMock).toHaveBeenCalledWith(uid, true);
       expect(logToDbMock).toHaveBeenCalledWith("user_results_deleted", "", uid);
     });
     it("should fail to delete with non-fresh token", async () => {

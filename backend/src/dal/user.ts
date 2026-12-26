@@ -1085,6 +1085,33 @@ export async function updateTypingStats(
   );
 }
 
+/**
+ * Takes a completed test out of (delta -1) or back into (delta 1) the user's
+ * typing totals and test activity, for a result hidden or shown again.
+ */
+export async function adjustCompletedTest(
+  uid: string,
+  timeTyping: number,
+  timestamp: number,
+  delta: 1 | -1,
+): Promise<void> {
+  const date = new UTCDate(timestamp);
+  const year = date.getFullYear();
+  const day = getDayOfYear(date) - 1;
+  await getUsersCollection().updateOne(
+    { uid },
+    { $inc: { completedTests: delta, timeTyping: delta * timeTyping } },
+  );
+  // only an existing day counter: never creates a year the user has no activity in
+  await getUsersCollection().updateOne(
+    {
+      uid,
+      [`testActivity.${year}.${day}`]: delta < 0 ? { $gt: 0 } : { $gte: 0 },
+    },
+    { $inc: { [`testActivity.${year}.${day}`]: delta } },
+  );
+}
+
 export async function linkDiscord(
   uid: string,
   discordId: string,

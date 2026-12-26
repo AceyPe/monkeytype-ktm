@@ -8,6 +8,7 @@ import * as ContestResultDAL from "../../src/dal/contest-result";
 import * as ResultDAL from "../../src/dal/result";
 import * as UserDAL from "../../src/dal/user";
 import * as DailyLeaderboards from "../../src/utils/daily-leaderboards";
+import * as HiddenResults from "../../src/utils/hidden-results";
 
 const uid = "user1";
 const admin = "admin1";
@@ -63,6 +64,15 @@ describe("reviewAttempt", () => {
   const getDaily = vi
     .spyOn(DailyLeaderboards, "getDailyLeaderboard")
     .mockReturnValue({ addResult: dailyAdd } as any);
+  const stored = { ...result, _id: new ObjectId(), contest: { id: "c1" } };
+  const findAttempt = vi
+    .spyOn(ResultDAL, "findContestAttempt")
+    .mockResolvedValue(stored);
+  const getStored = vi.spyOn(ResultDAL, "getResult").mockResolvedValue(stored);
+  const hide = vi.spyOn(HiddenResults, "hideResult").mockResolvedValue(null);
+  const unhide = vi
+    .spyOn(HiddenResults, "unhideResult")
+    .mockResolvedValue(null);
 
   beforeEach(() => {
     for (const m of [
@@ -77,10 +87,57 @@ describe("reviewAttempt", () => {
       markPb,
       dailyAdd,
       getDaily,
+      findAttempt,
+      getStored,
+      hide,
+      unhide,
     ]) {
       m.mockClear();
     }
     checkIfPb.mockResolvedValue(true);
+    findAttempt.mockResolvedValue(stored);
+    getStored.mockResolvedValue(stored);
+  });
+
+  describe("hiding the attempt from the user", () => {
+    it("reject hides the stored contest attempt", async () => {
+      getEvidence.mockResolvedValue(evidence({ leaderboard: contest }));
+      await reviewAttempt(evidenceId, "reject", admin, dailyConfig);
+      expect(findAttempt).toHaveBeenCalledWith(uid, "c1", result.timestamp);
+      expect(hide).toHaveBeenCalledWith(uid, stored._id, "anticheat");
+    });
+
+    it("ban hides the stored practice result", async () => {
+      getEvidence.mockResolvedValue(
+        evidence({ leaderboard: practice, resultId: "r1" }),
+      );
+      await reviewAttempt(evidenceId, "ban", admin, dailyConfig);
+      expect(getStored).toHaveBeenCalledWith(uid, "r1", true);
+      expect(hide).toHaveBeenCalledWith(uid, stored._id, "anticheat");
+    });
+
+    it("accept shows an attempt the review hid", async () => {
+      findAttempt.mockResolvedValue({
+        ...stored,
+        hidden: { by: "anticheat", at: 1 },
+      });
+      getEvidence.mockResolvedValue(
+        evidence({ leaderboard: contest, status: "rejected" }),
+      );
+      await reviewAttempt(evidenceId, "accept", admin, dailyConfig);
+      expect(unhide).toHaveBeenCalledWith(uid, stored._id);
+      expect(hide).not.toHaveBeenCalled();
+    });
+
+    it("accept keeps an attempt an admin hid by hand hidden", async () => {
+      findAttempt.mockResolvedValue({
+        ...stored,
+        hidden: { by: "admin", at: 1 },
+      });
+      getEvidence.mockResolvedValue(evidence({ leaderboard: contest }));
+      await reviewAttempt(evidenceId, "accept", admin, dailyConfig);
+      expect(unhide).not.toHaveBeenCalled();
+    });
   });
 
   const status = () => setStatus.mock.calls[0]?.[1];

@@ -10,9 +10,13 @@ import * as db from "../init/db";
 import { getUser, getTags } from "./user";
 import { DBResult, replaceLegacyValues } from "../utils/result";
 import { tryCatch } from "@monkeytype/util/trycatch";
+import { ResultHidden } from "@monkeytype/schemas/results";
 
 export const getResultCollection = (): Collection<DBResult> =>
   db.collection<DBResult>("results");
+
+/** Matches results the user can see: not hidden by an admin or the anticheat review. */
+export const NOT_HIDDEN = { hidden: { $exists: false } } as const;
 
 export async function addResult(
   uid: string,
@@ -29,8 +33,18 @@ export async function addResult(
   };
 }
 
-export async function deleteAll(uid: string): Promise<DeleteResult> {
-  return await getResultCollection().deleteMany({ uid });
+/**
+ * Deletes the user's results. With keepHidden (a reset by the user) the
+ * results hidden from them stay, so admins keep the record of them.
+ */
+export async function deleteAll(
+  uid: string,
+  keepHidden = false,
+): Promise<DeleteResult> {
+  return await getResultCollection().deleteMany({
+    uid,
+    ...(keepHidden ? NOT_HIDDEN : {}),
+  });
 }
 
 export async function updateTags(
@@ -41,6 +55,7 @@ export async function updateTags(
   const result = await getResultCollection().findOne({
     _id: new ObjectId(resultId),
     uid,
+    ...NOT_HIDDEN,
   });
   if (!result) throw new MonkeyError(404, "Result not found");
   const userTags = await getTags(uid);
@@ -58,10 +73,16 @@ export async function updateTags(
   );
 }
 
-export async function getResult(uid: string, id: string): Promise<DBResult> {
+/** A result of the user; a hidden one only with includeHidden (admins). */
+export async function getResult(
+  uid: string,
+  id: string,
+  includeHidden = false,
+): Promise<DBResult> {
   const result = await getResultCollection().findOne({
     _id: new ObjectId(id),
     uid,
+    ...(includeHidden ? {} : NOT_HIDDEN),
   });
 
   if (!result) throw new MonkeyError(404, "Result not found");
@@ -71,7 +92,7 @@ export async function getResult(uid: string, id: string): Promise<DBResult> {
 export async function getLastResult(uid: string): Promise<DBResult> {
   // a partial result has no stats to show
   const lastResult = await getResultCollection().findOne(
-    { uid, partial: { $ne: true } },
+    { uid, partial: { $ne: true }, ...NOT_HIDDEN },
     { sort: { timestamp: -1 } },
   );
 
@@ -105,15 +126,20 @@ type GetResultsOpts = {
   onOrAfterTimestamp?: number;
   limit?: number;
   offset?: number;
+  /** admins: also hidden results (marked with their hidden field) */
+  includeHidden?: boolean;
 };
 
 export async function getResults(
   uid: string,
   opts?: GetResultsOpts,
 ): Promise<DBResult[]> {
-  const { onOrAfterTimestamp, offset, limit } = opts ?? {};
+  const { onOrAfterTimestamp, offset, limit, includeHidden } = opts ?? {};
 
-  const condition: Filter<DBResult> = { uid };
+  const condition: Filter<DBResult> = {
+    uid,
+    ...(includeHidden === true ? {} : NOT_HIDDEN),
+  };
   if (
     onOrAfterTimestamp !== undefined &&
     onOrAfterTimestamp !== null &&
@@ -160,14 +186,63 @@ export async function unmarkResultAsPb(uid: string, id: string): Promise<void> {
   );
 }
 
-/** Every attempt of a contest in the user's test history. */
+/** Every attempt of a contest in the user's test history, hidden ones left out. */
 export async function getContestHistory(
   uid: string,
   contestId: string,
 ): Promise<DBResult[]> {
   return await getResultCollection()
-    .find({ uid, "contest.id": contestId } as Record<string, unknown>)
+    .find({ uid, "contest.id": contestId, ...NOT_HIDDEN } as Record<
+      string,
+      unknown
+    >)
     .toArray();
+}
+
+/** The stored contest attempt with this timestamp, if any. */
+export async function findContestAttempt(
+  uid: string,
+  contestId: string,
+  timestamp: number,
+): Promise<DBResult | null> {
+  return await getResultCollection().findOne({
+    uid,
+    "contest.id": contestId,
+    timestamp,
+  } as Record<string, unknown>);
+}
+
+/**
+ * Sets or clears the hidden mark. Returns the result as it was before when
+ * this changed it, null when it was already in that state (or not found), so
+ * callers apply side effects exactly once.
+ */
+export async function setHidden(
+  uid: string,
+  id: ObjectId,
+  hidden: ResultHidden | null,
+): Promise<DBResult | null> {
+  return await getResultCollection().findOneAndUpdate(
+    hidden === null
+      ? { _id: id, uid, hidden: { $exists: true } }
+      : { _id: id, uid, ...NOT_HIDDEN },
+    hidden === null ? { $unset: { hidden: "" } } : { $set: { hidden } },
+    { returnDocument: "before" },
+  );
+}
+
+export async function countHidden(
+  uid: string,
+): Promise<{ admin: number; anticheat: number }> {
+  const rows = await getResultCollection()
+    .aggregate<{ _id: ResultHidden["by"]; count: number }>([
+      { $match: { uid, hidden: { $exists: true } } },
+      { $group: { _id: "$hidden.by", count: { $sum: 1 } } },
+    ])
+    .toArray();
+  const count = (by: ResultHidden["by"]): number =>
+    rows.find((row) => row._id === by)?.count ?? 0;
+  return { admin: count("admin"), anticheat: count("anticheat") };
 }
 
 /** The user's results that set a personal best in this mode, oldest first. */
@@ -177,7 +252,10 @@ export async function getPbResults(
   mode2: string,
 ): Promise<DBResult[]> {
   return await getResultCollection()
-    .find({ uid, mode, mode2, isPb: true } as Record<string, unknown>)
+    .find({ uid, mode, mode2, isPb: true, ...NOT_HIDDEN } as Record<
+      string,
+      unknown
+    >)
     .sort({ timestamp: 1 })
     .toArray();
 }

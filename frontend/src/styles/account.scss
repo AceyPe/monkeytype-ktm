@@ -671,3 +671,30 @@
     color: var(--main-color);
   }
 }
+
+// admin view: tests hidden from the user (by an admin or the anticheat review)
+.pageAccount .content:not(.adminView) .adminOnlyColumn {
+  display: none;
+}
+
+.pageAccount .history .resultRow.hiddenResult td {
+  opacity: 0.55;
+  &.adminOnlyColumn {
+    opacity: 1;
+  }
+}
+
+.pageAccount .resultHideButton,
+.pageAccount .resultHiddenTag {
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+
+.pageAccount .resultHideButton {
+  padding: 0.4em 0.8em;
+}
+
+.pageAccount .resultHideButton.hiddenResult,
+.pageAccount .resultHiddenTag {
+  color: var(--error-color);
+}

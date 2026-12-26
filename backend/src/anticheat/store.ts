@@ -170,6 +170,33 @@ export async function unforgiveSuspicious(uid: string): Promise<void> {
   );
 }
 
+/**
+ * Whether this stored result is an attempt held for review and not accepted:
+ * it must stay off the leaderboards whatever else happens to it.
+ */
+export async function isHeldUnaccepted(
+  uid: string,
+  result: { _id: ObjectId; timestamp: number; contest?: { id: string } },
+): Promise<boolean> {
+  await ensureIndexes();
+  const match =
+    result.contest !== undefined
+      ? {
+          "review.leaderboard.contestId": result.contest.id,
+          "review.result.timestamp": result.timestamp,
+        }
+      : { "review.resultId": result._id.toHexString() };
+  const held = await getEvidenceCollection().findOne(
+    {
+      uid,
+      "review.status": { $exists: true, $ne: "accepted" },
+      ...match,
+    },
+    { projection: { _id: 1 } },
+  );
+  return held !== null;
+}
+
 /** Timestamps of the user's attempts in a contest held off it and not accepted. */
 export async function getUnacceptedContestTimestamps(
   uid: string,

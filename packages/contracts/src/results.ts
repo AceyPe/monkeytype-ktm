@@ -10,6 +10,7 @@ import {
 import {
   CompletedEventSchema,
   PostResultResponseSchema,
+  ResultHiddenSchema,
   ResultMinifiedSchema,
   ResultSchema,
 } from "@monkeytype/schemas/results";
@@ -57,6 +58,19 @@ export type AdminResultsUidPath = z.infer<typeof AdminResultsUidPathSchema>;
 export type AdminResultByIdPath = AdminResultsUidPath & GetResultByIdPath;
 
 export const GetResultByIdResponseSchema = responseWithData(ResultSchema);
+
+export const SetResultHiddenRequestSchema = z.object({
+  hidden: z.boolean(),
+});
+export type SetResultHiddenRequest = z.infer<
+  typeof SetResultHiddenRequestSchema
+>;
+export const SetResultHiddenResponseSchema = responseWithData(
+  z.object({ hidden: ResultHiddenSchema.nullable() }),
+);
+export type SetResultHiddenResponse = z.infer<
+  typeof SetResultHiddenResponseSchema
+>;
 
 export type GetResultByIdResponse = z.infer<typeof GetResultByIdResponseSchema>;
 
@@ -137,6 +151,25 @@ export const resultsContract = c.router(
       },
       metadata: meta({
         rateLimit: "resultByIdGet",
+        requirePermission: "admin",
+      }),
+    },
+    setHiddenAsAdmin: {
+      summary: "hide or show a result (admin)",
+      description:
+        "Hide one of a user's results from them, their stats and every leaderboard, or show it again. Admins still see hidden results. Admin only.",
+      method: "POST",
+      path: "/admin/:uid/id/:resultId/hidden",
+      pathParams: AdminResultsUidPathSchema.merge(GetResultByIdPathSchema),
+      body: SetResultHiddenRequestSchema.strict(),
+      responses: {
+        200: SetResultHiddenResponseSchema,
+        409: MonkeyClientError.describe(
+          "An attempt the anticheat review rejected",
+        ),
+      },
+      metadata: meta({
+        rateLimit: "adminLimit",
         requirePermission: "admin",
       }),
     },

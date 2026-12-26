@@ -50,7 +50,15 @@ import {
   GetResultsResponse,
   UpdateResultTagsRequest,
   UpdateResultTagsResponse,
+  SetResultHiddenRequest,
+  SetResultHiddenResponse,
 } from "@monkeytype/contracts/results";
+import { ObjectId } from "mongodb";
+import { hideResult, unhideResult } from "../../utils/hidden-results";
+import {
+  putBackOnLeaderboards,
+  takeOffLeaderboards,
+} from "../../anticheat/review";
 import {
   CompletedEvent,
   KeyStats,
@@ -92,13 +100,22 @@ export async function getResults(
   );
 }
 
-/** Admin only: the same results GET /results returns, for any user. */
+/**
+ * Admin only: the same results GET /results returns, for any user, plus the
+ * results hidden from that user (marked with their hidden field).
+ */
 export async function getResultsForUserAsAdmin(
   req: MonkeyRequest<GetResultsQuery, undefined, AdminResultsUidPath>,
 ): Promise<GetResultsResponse> {
   return new MonkeyResponse(
     "Results retrieved",
-    await fetchResults(req.params.uid, req.query, req.ctx.configuration, false),
+    await fetchResults(
+      req.params.uid,
+      req.query,
+      req.ctx.configuration,
+      false,
+      true,
+    ),
   );
 }
 
@@ -107,6 +124,7 @@ async function fetchResults(
   query: GetResultsQuery,
   configuration: Configuration,
   log: boolean,
+  includeHidden = false,
 ): Promise<GetResultsResponse["data"]> {
   const premiumFeaturesEnabled = configuration.users.premium.enabled;
   const { onOrAfterTimestamp = NaN, offset = 0 } = query;
@@ -142,6 +160,7 @@ async function fetchResults(
     onOrAfterTimestamp,
     limit,
     offset,
+    includeHidden,
   });
   if (log) {
     void addLog(
@@ -175,8 +194,57 @@ export async function getResultByIdForUserAsAdmin(
 ): Promise<GetResultByIdResponse> {
   const { uid, resultId } = req.params;
 
-  const result = await ResultDAL.getResult(uid, resultId);
+  const result = await ResultDAL.getResult(uid, resultId, true);
   return new MonkeyResponse("Result retrieved", replaceObjectId(result));
+}
+
+/**
+ * Admin only: hides a result from the user, their stats, the site stats and
+ * every leaderboard (it stays stored, and admins still see it), or shows it
+ * again. Attempts the anticheat review rejected are shown again by accepting
+ * them in the review instead.
+ */
+export async function setResultHiddenAsAdmin(
+  req: MonkeyRequest<undefined, SetResultHiddenRequest, AdminResultByIdPath>,
+): Promise<SetResultHiddenResponse> {
+  const { uid: adminUid } = req.ctx.decodedToken;
+  const { uid, resultId } = req.params;
+  const { hidden } = req.body;
+  const dailyLeaderboardsConfig = req.ctx.configuration.dailyLeaderboards;
+
+  const current = await ResultDAL.getResult(uid, resultId, true);
+  const id = new ObjectId(resultId);
+
+  if (hidden) {
+    const before = await hideResult(uid, id, "admin");
+    if (before !== null) {
+      await takeOffLeaderboards(uid, before, dailyLeaderboardsConfig);
+      void addImportantLog(
+        "admin_result_hidden",
+        { resultId, wpm: before.wpm, mode: before.mode, mode2: before.mode2 },
+        uid,
+      );
+      void addLog("admin_result_hidden", { uid, resultId }, adminUid);
+    }
+  } else {
+    if (current.hidden?.by === "anticheat") {
+      throw new MonkeyError(
+        409,
+        "The anticheat review rejected this attempt, accept it there to show it again",
+      );
+    }
+    const before = await unhideResult(uid, id);
+    if (before !== null) {
+      await putBackOnLeaderboards(uid, before);
+      void addImportantLog("admin_result_shown", { resultId }, uid);
+      void addLog("admin_result_shown", { uid, resultId }, adminUid);
+    }
+  }
+
+  const after = await ResultDAL.getResult(uid, resultId, true);
+  return new MonkeyResponse(hidden ? "Result hidden" : "Result shown again", {
+    hidden: after.hidden ?? null,
+  });
 }
 
 export async function getLastResult(
@@ -190,7 +258,8 @@ export async function getLastResult(
 export async function deleteAll(req: MonkeyRequest): Promise<MonkeyResponse> {
   const { uid } = req.ctx.decodedToken;
 
-  await ResultDAL.deleteAll(uid);
+  // results hidden from the user stay: admins keep the record of them
+  await ResultDAL.deleteAll(uid, true);
   void addLog("user_results_deleted", "", uid);
   return new MonkeyResponse("All results deleted", null);
 }

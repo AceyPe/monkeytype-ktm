@@ -66,6 +66,77 @@
     font-size: 0.8em;
   }
 
+  .adminNotes {
+    margin-top: 2rem;
+    background: var(--sub-alt-color);
+    border-radius: var(--roundness);
+    box-shadow: 0 0 0 0.15rem var(--main-color);
+    padding: 1rem 1.5rem;
+    display: grid;
+    gap: 1rem;
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem 2rem;
+    }
+    .title {
+      color: var(--main-color);
+      .sub {
+        color: var(--sub-color);
+        font-size: 0.75em;
+      }
+    }
+    .hiddenTests {
+      color: var(--sub-color);
+      font-size: 0.9em;
+      &.warning {
+        color: var(--error-color);
+      }
+    }
+    .addNote {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.5rem;
+      align-items: stretch;
+      textarea {
+        resize: vertical;
+        min-height: 2.5rem;
+      }
+    }
+    .notes {
+      display: grid;
+      gap: 0.5rem;
+    }
+    .empty {
+      color: var(--sub-color);
+      font-size: 0.9em;
+    }
+    .note {
+      background: var(--bg-color);
+      border-radius: var(--roundness);
+      padding: 0.75rem 1rem;
+      display: grid;
+      gap: 0.25rem;
+      .text {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        color: var(--text-color);
+      }
+      .meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        color: var(--sub-color);
+        font-size: 0.75em;
+      }
+      .deleteNote:hover {
+        color: var(--error-color);
+      }
+    }
+  }
+
   .testActivity {
     margin-top: 2rem;
 

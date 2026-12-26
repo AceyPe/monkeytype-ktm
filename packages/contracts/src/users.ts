@@ -467,6 +467,40 @@ export const AdminUserUidPathSchema = z.object({
 });
 export type AdminUserUidPath = z.infer<typeof AdminUserUidPathSchema>;
 
+export const AdminNoteSchema = z.object({
+  _id: IdSchema,
+  text: z.string(),
+  authorUid: z.string(),
+  authorName: z.string(),
+  createdAt: z.number().int().nonnegative(),
+});
+export type AdminNote = z.infer<typeof AdminNoteSchema>;
+
+export const GetAdminNotesResponseSchema = responseWithData(
+  z.object({
+    notes: z.array(AdminNoteSchema),
+    /** results hidden from the user, by who hid them */
+    hiddenResults: z.object({
+      admin: z.number().int().nonnegative(),
+      anticheat: z.number().int().nonnegative(),
+    }),
+  }),
+);
+export type GetAdminNotesResponse = z.infer<typeof GetAdminNotesResponseSchema>;
+
+export const AddAdminNoteRequestSchema = z.object({
+  text: z.string().trim().min(1).max(2000),
+});
+export type AddAdminNoteRequest = z.infer<typeof AddAdminNoteRequestSchema>;
+
+export const AddAdminNoteResponseSchema = responseWithData(AdminNoteSchema);
+export type AddAdminNoteResponse = z.infer<typeof AddAdminNoteResponseSchema>;
+
+export const AdminNotePathSchema = AdminUserUidPathSchema.extend({
+  noteId: IdSchema,
+});
+export type AdminNotePath = z.infer<typeof AdminNotePathSchema>;
+
 const c = initContract();
 
 export const usersContract = c.router(
@@ -495,6 +529,51 @@ export const usersContract = c.router(
       },
       metadata: meta({
         rateLimit: "userGet",
+        requirePermission: "admin",
+      }),
+    },
+    getAdminNotes: {
+      summary: "get admin notes (admin)",
+      description:
+        "The notes admins left on a user's profile, and how many of the user's results are hidden. Admin only.",
+      method: "GET",
+      path: "/admin/:uid/notes",
+      pathParams: AdminUserUidPathSchema,
+      responses: {
+        200: GetAdminNotesResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userGet",
+        requirePermission: "admin",
+      }),
+    },
+    addAdminNote: {
+      summary: "add admin note (admin)",
+      description: "Leave a note on a user's profile. Admin only.",
+      method: "POST",
+      path: "/admin/:uid/notes",
+      pathParams: AdminUserUidPathSchema,
+      body: AddAdminNoteRequestSchema.strict(),
+      responses: {
+        200: AddAdminNoteResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "adminLimit",
+        requirePermission: "admin",
+      }),
+    },
+    deleteAdminNote: {
+      summary: "delete admin note (admin)",
+      description: "Delete a note left on a user's profile. Admin only.",
+      method: "DELETE",
+      path: "/admin/:uid/notes/:noteId",
+      pathParams: AdminNotePathSchema,
+      body: c.noBody(),
+      responses: {
+        200: MonkeyResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "adminLimit",
         requirePermission: "admin",
       }),
     },

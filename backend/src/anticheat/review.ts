@@ -1,5 +1,8 @@
 import { ObjectId } from "mongodb";
-import { getCurrentDayTimestamp } from "@monkeytype/util/date-and-time";
+import {
+  getCurrentDayTimestamp,
+  getStartOfDayTimestamp,
+} from "@monkeytype/util/date-and-time";
 import { Configuration } from "@monkeytype/schemas/configuration";
 import * as ContestResultDAL from "../dal/contest-result";
 import * as ResultDAL from "../dal/result";
@@ -14,7 +17,12 @@ import * as Store from "./store";
 import { ReviewStatus } from "./types";
 import type { DBResult } from "../utils/result";
 import { isContestResultBetter } from "../utils/contest-result";
-import { checkAndUpdatePb, updateLeaderboardPersonalBests } from "../utils/pb";
+import {
+  canFunboxGetPb,
+  checkAndUpdatePb,
+  updateLeaderboardPersonalBests,
+} from "../utils/pb";
+import { hideResult, unhideResult } from "../utils/hidden-results";
 import { PersonalBest } from "@monkeytype/schemas/shared";
 
 export type ReviewAction = "accept" | "reject" | "ban" | "unban";
@@ -69,18 +77,24 @@ export async function reviewAttempt(
     await setStatus("accepted");
     // a false positive: don't let it count toward flagging the user
     await Store.forgiveSuspicious(uid);
+    await setAttemptHidden(uid, held, false);
     return "Attempt accepted";
   }
 
   if (action === "reject" && held.status === "accepted") {
     if (held.leaderboard.kind === "contest") {
-      await rejectAcceptedContest(uid, held.leaderboard.contestId, held);
+      await rejectAcceptedContest(
+        uid,
+        held.leaderboard.contestId,
+        held.result.timestamp,
+      );
     } else {
       await rejectAcceptedPractice(uid, held, dailyLeaderboardsConfig);
     }
     await setStatus("rejected");
     // accepting forgave it: it counts toward flagging the user again
     await Store.unforgiveSuspicious(uid);
+    await setAttemptHidden(uid, held, true);
     return "Attempt rejected and taken off the leaderboard";
   }
 
@@ -97,6 +111,7 @@ export async function reviewAttempt(
       await Bans.removeBan(uid, Bans.contestBanKey(held.leaderboard.contestId));
     }
     await setStatus("rejected");
+    await setAttemptHidden(uid, held, true);
     return "Attempt rejected (kept off the leaderboard)";
   }
 
@@ -109,9 +124,11 @@ export async function reviewAttempt(
         evidenceId,
       );
       await setStatus("banned");
+      await setAttemptHidden(uid, held, true);
       return "User banned from this contest's leaderboard";
     }
     await setStatus("banned");
+    await setAttemptHidden(uid, held, true);
     return "Attempt banned from the leaderboard";
   }
 
@@ -120,9 +137,110 @@ export async function reviewAttempt(
     await Bans.removeBan(uid, Bans.contestBanKey(held.leaderboard.contestId));
   }
   await setStatus("rejected");
+  await setAttemptHidden(uid, held, true);
   return held.leaderboard.kind === "contest"
     ? "Contest ban lifted (this attempt stays off the leaderboard)"
     : "Ban lifted (this attempt stays off the leaderboard)";
+}
+
+/** The attempt's entry in the user's test history, if it was stored. */
+async function findStoredAttempt(
+  uid: string,
+  held: Store.HeldAttempt,
+): Promise<DBResult | null> {
+  if (held.leaderboard.kind === "contest") {
+    return await ResultDAL.findContestAttempt(
+      uid,
+      held.leaderboard.contestId,
+      held.result.timestamp,
+    );
+  }
+  if (held.resultId === undefined) return null;
+  return await ResultDAL.getResult(uid, held.resultId, true).catch(() => null);
+}
+
+/**
+ * A rejected attempt is hidden from the user (admins still see it in the
+ * user's history); accepting shows it again, unless an admin hid it by hand.
+ */
+export async function setAttemptHidden(
+  uid: string,
+  held: Store.HeldAttempt,
+  hidden: boolean,
+): Promise<void> {
+  const stored = await findStoredAttempt(uid, held);
+  if (stored === null) return;
+  if (hidden) {
+    await hideResult(uid, stored._id, "anticheat");
+  } else if (stored.hidden?.by === "anticheat") {
+    await unhideResult(uid, stored._id);
+  }
+}
+
+/**
+ * Takes a result an admin just hid off every leaderboard it is on: its
+ * personal best falls back to the next best visible result, today's daily
+ * entry is removed, and a contest best falls back to the next best attempt.
+ */
+export async function takeOffLeaderboards(
+  uid: string,
+  stored: DBResult,
+  dailyLeaderboardsConfig: Configuration["dailyLeaderboards"],
+): Promise<void> {
+  if (stored.contest !== undefined) {
+    await rejectAcceptedContest(uid, stored.contest.id, stored.timestamp);
+    return;
+  }
+
+  const result = withDefaults(stored);
+  const resultId = stored._id.toHexString();
+  if (stored.isPb === true) {
+    await ResultDAL.unmarkResultAsPb(uid, resultId);
+    await rebuildPersonalBest(uid, result, resultId);
+  }
+
+  if (getStartOfDayTimestamp(result.timestamp) === getCurrentDayTimestamp()) {
+    const daily = getDailyLeaderboard(
+      result.language,
+      result.mode,
+      result.mode2,
+      dailyLeaderboardsConfig,
+    );
+    await daily?.removeResult(uid, result.timestamp, dailyLeaderboardsConfig);
+  }
+}
+
+/**
+ * Puts a result an admin shows again back where it counts: a contest attempt
+ * becomes the contest best if it beats it, a practice result becomes a
+ * personal best if it beats it. Today's daily leaderboard is not refilled.
+ * An attempt still held for review (or rejected) stays off.
+ */
+export async function putBackOnLeaderboards(
+  uid: string,
+  stored: DBResult,
+): Promise<void> {
+  if (stored.partial === true) return;
+  if (await Store.isHeldUnaccepted(uid, stored)) return;
+
+  if (stored.contest !== undefined) {
+    await ContestResultDAL.upsertBestContestResult(
+      uid,
+      stored.contest.id,
+      stored,
+    );
+    return;
+  }
+
+  const result = withDefaults(stored);
+  if (result.bailedOut === true || !canFunboxGetPb(result)) return;
+  const user = await UserDAL.getPartialUser(uid, "show hidden result", [
+    "personalBests",
+    "lbPersonalBests",
+  ]);
+  if (await UserDAL.checkIfPb(uid, user, result)) {
+    await ResultDAL.markResultAsPb(uid, stored._id.toHexString());
+  }
 }
 
 /** Stored results omit default values (see buildDbResult); PBs need them. */
@@ -155,15 +273,15 @@ function withDefaults(stored: DBResult): DBResult & {
 async function rejectAcceptedContest(
   uid: string,
   contestId: string,
-  held: Store.HeldAttempt,
+  timestamp: number,
 ): Promise<void> {
   const best = await ContestResultDAL.getBestContestResult(uid, contestId);
-  if (best === null || best.timestamp !== held.result.timestamp) return;
+  if (best === null || best.timestamp !== timestamp) return;
 
   const off = new Set(
     await Store.getUnacceptedContestTimestamps(uid, contestId),
   );
-  off.add(held.result.timestamp);
+  off.add(timestamp);
   let next: DBResult | null = null;
   for (const attempt of await ResultDAL.getContestHistory(uid, contestId)) {
     if (off.has(attempt.timestamp)) continue;

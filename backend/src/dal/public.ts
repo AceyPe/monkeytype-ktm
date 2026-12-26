@@ -28,6 +28,19 @@ export async function updateStats(
   return true;
 }
 
+/** Takes a completed test out of (delta -1) or back into (delta 1) the site totals. */
+export async function adjustCompletedTest(
+  time: number,
+  delta: 1 | -1,
+): Promise<void> {
+  await db
+    .collection<PublicTypingStatsDB>("public")
+    .updateOne(
+      { _id: "stats" },
+      { $inc: { testsCompleted: delta, timeTyping: roundTo2(delta * time) } },
+    );
+}
+
 /** Get the histogram stats of speed buckets for all users.
  * @returns an object mapping wpm => count, eg { '80': 4388, '90': 2149}
  */

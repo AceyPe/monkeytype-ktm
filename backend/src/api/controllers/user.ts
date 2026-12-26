@@ -14,7 +14,7 @@ import {
 import GeorgeQueue from "../../queues/george-queue";
 import { deleteAllApeKeys } from "../../dal/ape-keys";
 import { deleteAllPresets } from "../../dal/preset";
-import { deleteAll as deleteAllResults } from "../../dal/result";
+import { countHidden, deleteAll as deleteAllResults } from "../../dal/result";
 import { deleteConfig } from "../../dal/config";
 import { verify } from "../../utils/captcha";
 import * as LeaderboardsDAL from "../../dal/leaderboards";
@@ -98,7 +98,12 @@ import {
   UpdateUserNameRequest,
   UpdateUserProfileRequest,
   UpdateUserProfileResponse,
+  AddAdminNoteRequest,
+  AddAdminNoteResponse,
+  AdminNotePath,
+  GetAdminNotesResponse,
 } from "@monkeytype/contracts/users";
+import * as AdminNotesDAL from "../../dal/admin-notes";
 import { MILLISECONDS_IN_DAY } from "@monkeytype/util/date-and-time";
 import { MonkeyRequest } from "../types";
 import { tryCatch } from "@monkeytype/util/trycatch";
@@ -600,7 +605,7 @@ export async function resetUser(req: MonkeyRequest): Promise<MonkeyResponse> {
     UserDAL.resetUser(uid),
     deleteAllApeKeys(uid),
     deleteAllPresets(uid),
-    deleteAllResults(uid),
+    deleteAllResults(uid, true),
     deleteConfig(uid),
     purgeUserFromDailyLeaderboards(
       uid,
@@ -905,6 +910,54 @@ async function buildUserData(
     ...userData,
     inboxUnreadSize: inboxUnreadSize,
   };
+}
+
+/** Admin only: the notes admins left on a user, and how many results are hidden from them. */
+export async function getAdminNotes(
+  req: MonkeyRequest<undefined, undefined, AdminUserUidPath>,
+): Promise<GetAdminNotesResponse> {
+  const { uid } = req.params;
+  const [notes, hiddenResults] = await Promise.all([
+    AdminNotesDAL.getNotes(uid),
+    countHidden(uid),
+  ]);
+  return new MonkeyResponse("Admin notes retrieved", {
+    notes: notes.map((note) => replaceObjectId(note)),
+    hiddenResults,
+  });
+}
+
+export async function addAdminNote(
+  req: MonkeyRequest<undefined, AddAdminNoteRequest, AdminUserUidPath>,
+): Promise<AddAdminNoteResponse> {
+  const { uid: adminUid } = req.ctx.decodedToken;
+  const { uid } = req.params;
+
+  // throws 404 for an unknown user
+  await UserDAL.getPartialUser(uid, "add admin note", ["uid"]);
+  const admin = await UserDAL.getPartialUser(adminUid, "add admin note", [
+    "name",
+  ]);
+  const note = await AdminNotesDAL.addNote({
+    uid,
+    text: req.body.text,
+    authorUid: adminUid,
+    authorName: admin.name,
+  });
+  void addLog("admin_note_added", { uid }, adminUid);
+  return new MonkeyResponse("Note added", replaceObjectId(note));
+}
+
+export async function deleteAdminNote(
+  req: MonkeyRequest<undefined, undefined, AdminNotePath>,
+): Promise<MonkeyResponse> {
+  const { uid: adminUid } = req.ctx.decodedToken;
+  const { uid, noteId } = req.params;
+  if (!(await AdminNotesDAL.deleteNote(uid, noteId))) {
+    throw new MonkeyError(404, "Note not found");
+  }
+  void addLog("admin_note_deleted", { uid, noteId }, adminUid);
+  return new MonkeyResponse("Note deleted", null);
 }
 
 export async function getAdminStatus(

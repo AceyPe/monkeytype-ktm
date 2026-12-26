@@ -96,6 +96,17 @@ export const ResultContestSchema = z.object({
 });
 export type ResultContest = z.infer<typeof ResultContestSchema>;
 
+/**
+ * Set on a result taken out of the user's history, stats and leaderboards:
+ * hidden by an admin, or an attempt the anticheat review rejected. Only admins
+ * ever receive hidden results.
+ */
+export const ResultHiddenSchema = z.object({
+  by: z.enum(["admin", "anticheat"]),
+  at: z.number().int().nonnegative(),
+});
+export type ResultHidden = z.infer<typeof ResultHiddenSchema>;
+
 export const ResultSchema = ResultBaseSchema.extend({
   _id: IdSchema,
   keySpacingStats: KeyStatsSchema.optional(),
@@ -109,6 +120,7 @@ export const ResultSchema = ResultBaseSchema.extend({
    * when it set a new best, wpm are real. Every other stat is missing.
    */
   partial: z.boolean().optional(),
+  hidden: ResultHiddenSchema.optional(),
 });
 
 export type Result<M extends Mode> = Omit<
