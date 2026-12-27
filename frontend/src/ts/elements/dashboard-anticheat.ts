@@ -13,7 +13,9 @@ import type {
 
 type FlaggedUser = GetAnticheatFlagsResponse["data"][number];
 type Evidence = GetAnticheatEvidenceResponse["data"][number];
-type View = "pending" | "flagged" | "accepted" | "rejected";
+type View = "pending" | "accepted" | "rejected";
+/** list the tab's tests one by one, or grouped by the user who took them */
+type Grouping = "tests" | "users";
 type ReviewStatus = NonNullable<Evidence["review"]>["status"];
 type ReviewAction = ReviewAnticheatAttemptRequest["action"];
 
@@ -24,6 +26,7 @@ const panel = (): JQuery => $(".page.pageDashboard .anticheatPanel");
 
 const state = {
   view: "pending" as View,
+  grouping: "tests" as Grouping,
   loading: false,
   error: undefined as string | undefined,
   flagged: [] as FlaggedUser[],
@@ -31,10 +34,7 @@ const state = {
   pending: [] as Evidence[],
   /** held attempts an admin put on the leaderboards */
   accepted: [] as Evidence[],
-  /**
-   * filters of every tab: the server applies them to the tests, the flagged
-   * users (all loaded) are filtered here by the search only
-   */
+  /** filters of every tab, applied by the server to the tests */
   filter: { search: "", minWpm: "", maxWpm: "" },
   filterLoading: false,
   /** held attempts an admin kept off the leaderboards */
@@ -290,12 +290,11 @@ function evidenceHtml(e: Evidence, showUser: boolean): string {
 
 const emptyMessages: Record<View, string> = {
   pending: "Nothing waiting for review",
-  flagged: "No flagged users",
   accepted: "No accepted tests",
   rejected: "No rejected tests",
 };
 
-/** The evidence the current tab lists (none for flagged users). */
+/** The evidence the current tab lists. */
 function shownEvidence(): Evidence[] {
   switch (state.view) {
     case "pending":
@@ -304,40 +303,46 @@ function shownEvidence(): Evidence[] {
       return state.accepted;
     case "rejected":
       return state.rejected;
-    case "flagged":
-      return [];
   }
+}
+
+/** The tab's tests grouped by user, in the order each user first appears. */
+function groupByUser(items: Evidence[]): Evidence[][] {
+  const groups = new Map<string, Evidence[]>();
+  for (const e of items) {
+    const group = groups.get(e.uid);
+    if (group === undefined) groups.set(e.uid, [e]);
+    else group.push(e);
+  }
+  return [...groups.values()];
+}
+
+function userRowHtml(tests: Evidence[]): string {
+  const first = tests[0] as Evidence;
+  const active = state.selectedUid === first.uid ? "active" : "";
+  const best = Math.max(...tests.map((e) => e.wpm));
+  const latest = Math.max(...tests.map((e) => e.timestamp));
+  const signals = [
+    ...new Set(tests.flatMap((e) => e.signals.map((s) => s.id))),
+  ];
+  const email =
+    first.email !== undefined && first.email !== ""
+      ? ` <span class="sub">${escapeHtml(first.email)}</span>`
+      : "";
+  return `
+    <button type="button" class="userRow ${active}" data-uid="${escapeHtml(first.uid)}">
+      <div class="userName">${userLabel(first.uid, first.name)}${email}</div>
+      ${signals.length > 0 ? `<div class="reason">${escapeHtml(signals.join(", "))}</div>` : ""}
+      <div class="sub">
+        ${tests.length} test${tests.length === 1 ? "" : "s"} · best ${best.toFixed(1)} wpm · latest ${format(new Date(latest), "dd MMM HH:mm")}
+      </div>
+    </button>`;
 }
 
 function renderList(): void {
   const list = panel().find(".anticheatList");
   stopPlayersIn(list[0]);
   list.empty();
-
-  if (state.view === "flagged") {
-    const users = state.flagged.filter(matchesSearch);
-    if (users.length === 0) {
-      list.append(
-        `<div class="empty">${state.flagged.length > 0 ? "No flagged users match this search" : "No flagged users"}</div>`,
-      );
-      return;
-    }
-    for (const u of users) {
-      const active = state.selectedUid === u.uid ? "active" : "";
-      const ac = u.anticheat;
-      const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ");
-      list.append(`
-        <button type="button" class="userRow ${active}" data-uid="${escapeHtml(u.uid)}">
-          <div class="userName">${userLabel(u.uid, u.name)}${fullName !== "" ? ` <span class="sub">${escapeHtml(fullName)}</span>` : ""}${u.email !== undefined && u.email !== "" ? ` <span class="sub">${escapeHtml(u.email)}</span>` : ""}</div>
-          <div class="reason">${escapeHtml(ac.flagReason ?? "")}</div>
-          <div class="sub">
-            ${ac.flaggedAt !== undefined ? format(new Date(ac.flaggedAt), "dd MMM HH:mm") + " · " : ""}
-            ${ac.suspicious ?? 0} suspicious of ${ac.analyzed ?? 0} analysed
-          </div>
-        </button>`);
-    }
-    return;
-  }
 
   if (state.filterLoading) {
     list.append(
@@ -354,6 +359,10 @@ function renderList(): void {
     list.append(`<div class="empty">${emptyMessages[state.view]}</div>`);
     return;
   }
+  if (state.grouping === "users") {
+    for (const tests of groupByUser(items)) list.append(userRowHtml(tests));
+    return;
+  }
   for (const e of items) list.append(evidenceHtml(e, true));
 }
 
@@ -367,20 +376,18 @@ function renderDetailHeader(): void {
   const exempt = flaggedUser?.anticheat.exempt === true;
   const disabled = state.busy ? "disabled" : "";
   const held = heldIds().length;
-  const acceptAll =
+  const reviewAll =
     held > 0
       ? `<button type="button" class="acceptAll" ${disabled}>
            <i class="fas fa-check-double"></i> accept all (${held})
+         </button>
+         <button type="button" class="rejectAll" ${disabled}>
+           <i class="fas fa-times"></i> reject all (${held})
          </button>`
       : "";
 
   const actions = isFlagged
-    ? `<button type="button" class="clearFlag" ${disabled}>
-         <i class="fas fa-check"></i> clear flag
-       </button>
-       <button type="button" class="clearAndExempt" ${disabled}>
-         <i class="fas fa-user-shield"></i> clear and exempt
-       </button>`
+    ? ""
     : `<button type="button" class="flagUser" ${disabled}>
          <i class="fas fa-flag"></i> flag
        </button>`;
@@ -395,7 +402,7 @@ function renderDetailHeader(): void {
           ${flaggedUser?.anticheat.flagReason !== undefined ? `<div class="reason">${escapeHtml(flaggedUser.anticheat.flagReason)}</div>` : ""}
         </div>
         <div class="detailActions">
-          ${acceptAll}
+          ${reviewAll}
           <button type="button" class="viewProfile">
             <i class="fas fa-user"></i> view profile
           </button>
@@ -448,13 +455,14 @@ function render(): void {
     "hidden",
     state.loading || state.error !== undefined,
   );
-  // flagged users have no typing speed
-  el.find(".filterMinWpm, .filterMaxWpm").toggleClass(
-    "hidden",
-    state.view === "flagged",
-  );
   el.find(".anticheatViewButtons button").each(function () {
     $(this).toggleClass("active", $(this).attr("data-view") === state.view);
+  });
+  el.find(".anticheatGroupButtons button").each(function () {
+    $(this).toggleClass(
+      "active",
+      $(this).attr("data-grouping") === state.grouping,
+    );
   });
   renderPendingCount();
   if (!state.loading && state.error === undefined) {
@@ -484,12 +492,10 @@ const userModal = new AnimatedModal({
           acceptAllModal.show([String(count)], { modalChain: userModal });
         }
       })
-      .on("click", ".clearFlag", () => {
-        if (state.selectedUid !== null) void clearFlag(state.selectedUid);
-      })
-      .on("click", ".clearAndExempt", () => {
-        if (state.selectedUid !== null) {
-          exemptModal.show([state.selectedUid], { modalChain: userModal });
+      .on("click", ".rejectAll", () => {
+        const count = heldIds().length;
+        if (count > 0) {
+          rejectAllModal.show([String(count)], { modalChain: userModal });
         }
       })
       .on("click", ".flagUser", () => {
@@ -596,15 +602,6 @@ function hasFilter(): boolean {
   );
 }
 
-/** A flagged user matching the search (username, name, email or uid). */
-function matchesSearch(user: FlaggedUser): boolean {
-  const search = state.filter.search.trim().toLowerCase();
-  if (search === "") return true;
-  return [user.name, user.firstName, user.lastName, user.email, user.uid].some(
-    (field) => field?.toLowerCase().includes(search) === true,
-  );
-}
-
 function evidenceQuery(review: "pending" | "accepted" | "rejected"): {
   limit: number;
   review: "pending" | "accepted" | "rejected";
@@ -625,7 +622,7 @@ function evidenceQuery(review: "pending" | "accepted" | "rejected"): {
   };
 }
 
-/** Reloads the tests of every tab with the filters (flagged users need no reload). */
+/** Reloads the tests of every tab with the filters. */
 async function loadFiltered(): Promise<void> {
   const id = ++filterRequestId;
   state.filterLoading = true;
@@ -666,8 +663,6 @@ function onFilterInput(): void {
     minWpm: String(el.find(".filterMinWpm").val() ?? ""),
     maxWpm: String(el.find(".filterMaxWpm").val() ?? ""),
   };
-  // the flagged users list filters as you type, no request needed
-  if (state.view === "flagged" && !state.loading) renderList();
   if (JSON.stringify(previous) === JSON.stringify(state.filter)) return;
   clearTimeout(filterTimer);
   filterTimer = setTimeout(() => void loadFiltered(), 300);
@@ -702,7 +697,6 @@ async function refreshFlags(): Promise<void> {
   const response = await Ape.admin.getAnticheatFlags();
   if (response.status !== 200) return;
   state.flagged = response.body.data;
-  if (state.view === "flagged" && !state.loading) renderList();
   renderDetailHeader();
 }
 
@@ -723,18 +717,6 @@ async function setFlag(
   await refreshFlags();
   return { ok: true, message: response.body.message };
 }
-
-const exemptModal = new SimpleModal({
-  id: "anticheatExempt",
-  title: "Clear and exempt",
-  buttonText: "clear and exempt",
-  text: "Clear the flag and exempt this user? The anticheat will never flag them again. Only do this after checking them live.",
-  execFn: async (popup) => {
-    const uid = popup.parameters[0] as string;
-    const result = await setFlag(uid, false, true);
-    return { status: result.ok ? 1 : -1, message: result.message };
-  },
-});
 
 const flagModal = new SimpleModal({
   id: "anticheatFlag",
@@ -856,11 +838,11 @@ function moveEvidence(evidenceId: string): void {
     }
   }
 
+  // user rows sum up several tests, so they're redrawn; in the tests view,
   // show the "nothing here" message when the last card goes
   if (
-    state.view !== "flagged" &&
-    shownEvidence().length === 0 &&
-    !state.loading
+    !state.loading &&
+    (state.grouping === "users" || shownEvidence().length === 0)
   ) {
     renderList();
   }
@@ -873,25 +855,28 @@ function heldIds(): string[] {
     .map((e) => e.id);
 }
 
-/** Accepts every held attempt in the popup, one request at a time. */
-async function acceptAll(): Promise<void> {
+/**
+ * Accepts or rejects every held attempt in the popup, one request at a time.
+ * Rejected attempts are hidden from the user's profile.
+ */
+async function reviewAll(action: "accept" | "reject"): Promise<void> {
   const ids = heldIds();
   if (ids.length === 0) return;
   state.busy = true;
   renderDetailHeader();
-  let accepted = 0;
+  let done = 0;
   for (const id of ids) {
     // stop on the first failure (rate limit, lost session) instead of
     // repeating the same error for every attempt
-    if (!(await review(id, "accept", false))) break;
-    accepted++;
+    if (!(await review(id, action, false))) break;
+    done++;
   }
   state.busy = false;
   renderDetailHeader();
-  if (accepted > 0) {
+  if (done > 0) {
     Notifications.add(
-      `Accepted ${accepted} of ${ids.length} held attempt${ids.length === 1 ? "" : "s"}`,
-      accepted === ids.length ? 1 : 0,
+      `${action === "accept" ? "Accepted" : "Rejected"} ${done} of ${ids.length} held attempt${ids.length === 1 ? "" : "s"}`,
+      done === ids.length ? 1 : 0,
     );
   }
 }
@@ -906,8 +891,23 @@ const acceptAllModal = new SimpleModal({
     popup.text = `Accept all ${count} held attempt${count === "1" ? "" : "s"} shown for this user onto their leaderboards? Attempts you rejected are not touched.`;
   },
   execFn: async () => {
-    void acceptAll();
+    void reviewAll("accept");
     return { status: 1, message: "Accepting", showNotification: false };
+  },
+});
+
+const rejectAllModal = new SimpleModal({
+  id: "anticheatRejectAll",
+  title: "Reject all",
+  buttonText: "reject all",
+  text: "",
+  beforeInitFn: (popup) => {
+    const count = popup.parameters[0] as string;
+    popup.text = `Reject all ${count} held attempt${count === "1" ? "" : "s"} shown for this user? They stay off the leaderboards and are hidden from the user's profile. Attempts you accepted are not touched.`;
+  },
+  execFn: async () => {
+    void reviewAll("reject");
+    return { status: 1, message: "Rejecting", showNotification: false };
   },
 });
 
@@ -942,15 +942,6 @@ async function toggleReplay(evidenceId: string, button: JQuery): Promise<void> {
   players.set(boxEl, mountReplay(boxEl, response.body.data));
 }
 
-async function clearFlag(uid: string): Promise<void> {
-  state.busy = true;
-  renderDetailHeader();
-  const result = await setFlag(uid, false);
-  state.busy = false;
-  Notifications.add(result.message, result.ok ? 1 : -1);
-  renderDetailHeader();
-}
-
 // ---- events ----------------------------------------------------------------
 
 function onReviewActionClick(this: HTMLElement): void {
@@ -970,6 +961,12 @@ $(".page.pageDashboard")
     const view = $(this).attr("data-view") as View | undefined;
     if (view === undefined || view === state.view) return;
     state.view = view;
+    render();
+  })
+  .on("click", ".anticheatPanel .anticheatGroupButtons button", function () {
+    const grouping = $(this).attr("data-grouping") as Grouping | undefined;
+    if (grouping === undefined || grouping === state.grouping) return;
+    state.grouping = grouping;
     render();
   })
   .on("click", ".anticheatPanel .anticheatRefresh", () => {

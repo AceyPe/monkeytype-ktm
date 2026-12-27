@@ -132,10 +132,6 @@
                 to review
                 <span class="pendingCount"></span>
               </button>
-              <button type="button" data-view="flagged">
-                <i class="fas fa-flag"></i>
-                flagged users
-              </button>
               <button type="button" data-view="accepted">
                 <i class="fas fa-check"></i>
                 accepted
@@ -164,6 +160,15 @@
           <p>Something went wrong</p>
         </div>
         <div class="anticheatFilters hidden">
+          <div class="anticheatGrouping">
+            <span class="sub">view by</span>
+            <div class="buttonGroup anticheatGroupButtons">
+              <button type="button" data-grouping="tests" class="active">
+                tests
+              </button>
+              <button type="button" data-grouping="users">users</button>
+            </div>
+          </div>
           <input
             type="search"
             class="filterSearch"

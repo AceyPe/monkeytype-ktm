@@ -7,6 +7,22 @@
     gap: 0.75rem;
   }
 
+  .anticheatGrouping {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .anticheatGroupButtons {
+    display: flex;
+    gap: 0.25rem;
+
+    button.active {
+      background: var(--main-color);
+      color: var(--bg-color);
+    }
+  }
+
   .anticheatViewButtons {
     display: flex;
     gap: 0.25rem;
