@@ -83,6 +83,7 @@ export async function update(
   const details = $(`.page${elementClass} .profile .details`);
 
   profileElement.attr("uid", profile.uid ?? "");
+  profileElement.attr("mongoid", profile.mongoId ?? "");
   profileElement.attr("name", profile.name ?? "");
 
   // ============================================================================

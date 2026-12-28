@@ -72,13 +72,19 @@ async function load(uid: string): Promise<void> {
   }
   const { notes, hiddenResults } = response.body.data;
   const hiddenCount = hiddenResults.admin + hiddenResults.anticheat;
+  // the uid is an IEEE member id, so the url carries the MongoDB id when known
+  const mongoId = $(".page.pageProfile .profile").attr("mongoid") ?? "";
+  const accountUrl =
+    mongoId !== ""
+      ? `/account?id=${encodeURIComponent(mongoId)}`
+      : `/account?uid=${encodeURIComponent(uid)}`;
 
   panel()
     .html(
       `
       <div class="top">
         <div class="title"><i class="fas fa-fw fa-user-shield"></i> admin notes <span class="sub">(only admins see this)</span></div>
-        <a class="hiddenTests ${hiddenCount > 0 ? "warning" : ""}" href="/account?uid=${encodeURIComponent(uid)}" router-link>
+        <a class="hiddenTests ${hiddenCount > 0 ? "warning" : ""}" href="${accountUrl}" router-link>
           ${escapeHTML(hiddenSummary(hiddenResults))}
         </a>
       </div>

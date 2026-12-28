@@ -20,6 +20,11 @@ export function getViewedUid(): string | undefined {
   return viewed?.uid;
 }
 
+/** The viewed user's MongoDB id: what account and profile URLs carry, unlike the uid (an IEEE member id). */
+export function getViewedMongoId(): string | undefined {
+  return viewed?.mongoId;
+}
+
 export function clear(): void {
   viewed = undefined;
 }
@@ -29,9 +34,18 @@ export function getAccountSnapshot(): Snapshot | undefined {
   return viewed ?? DB.getSnapshot();
 }
 
-/** Loads another user's account data. Returns false (and notifies) on failure. */
-export async function load(uid: string): Promise<boolean> {
-  const response = await Ape.users.getAsAdmin({ params: { uid } });
+/**
+ * Loads another user's account data, by MongoDB id or (older links) by uid.
+ * Returns false (and notifies) on failure.
+ */
+export async function load(
+  id: string,
+  by: "mongoId" | "uid",
+): Promise<boolean> {
+  const response = await Ape.users.getAsAdmin({
+    params: { uid: id },
+    query: { id: by === "mongoId" },
+  });
   if (response.status !== 200) {
     Notifications.add(
       "Failed to load user account: " + response.body.message,

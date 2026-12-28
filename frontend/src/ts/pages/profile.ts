@@ -287,10 +287,16 @@ async function updateAdminStatsButton(uid: string | undefined): Promise<void> {
 }
 
 $(".page.pageProfile").on("click", ".profile .adminViewStatsButton", () => {
-  const uid = $(".page.pageProfile .profile").attr("uid") ?? "";
-  if (uid === "") return;
+  const profile = $(".page.pageProfile .profile");
+  const mongoId = profile.attr("mongoid") ?? "";
+  const uid = profile.attr("uid") ?? "";
+  if (mongoId === "" && uid === "") return;
+  // the uid is an IEEE member id, so the url carries the MongoDB id when known
   void NavigationEvent.dispatch({
-    url: `/account?uid=${encodeURIComponent(uid)}`,
+    url:
+      mongoId !== ""
+        ? `/account?id=${encodeURIComponent(mongoId)}`
+        : `/account?uid=${encodeURIComponent(uid)}`,
   });
 });
 

@@ -29,7 +29,10 @@ import * as Dates from "date-fns";
 import { UTCDateMini } from "@date-fns/utc";
 import * as BlocklistDal from "../../dal/blocklist";
 import crypto from "crypto";
-import { isStoredUserEmail } from "../../utils/user-email";
+import {
+  getPublicDisplayName,
+  isStoredUserEmail,
+} from "../../utils/user-email";
 import {
   AllTimeLbs,
   ResultFilters,
@@ -75,6 +78,7 @@ import {
   GetUserInboxResponse,
   GetUserResponse,
   AdminUserUidPath,
+  GetUserAsAdminQuery,
   GetAdminStatusResponse,
   ListUsersResponse,
   ListUsersPageQuery,
@@ -843,12 +847,14 @@ export async function getUser(req: MonkeyRequest): Promise<GetUserResponse> {
  * Read only: does not log the target's IP or flag them for a name change.
  */
 export async function getUserAsAdmin(
-  req: MonkeyRequest<undefined, undefined, AdminUserUidPath>,
+  req: MonkeyRequest<GetUserAsAdminQuery, undefined, AdminUserUidPath>,
 ): Promise<GetUserResponse> {
   const { uid: adminUid } = req.ctx.decodedToken;
-  const { uid } = req.params;
 
-  const userInfo = await UserDAL.getUser(uid, "get user as admin");
+  const userInfo = req.query.id
+    ? await UserDAL.getUserByMongoId(req.params.uid, "get user as admin")
+    : await UserDAL.getUser(req.params.uid, "get user as admin");
+  const { uid } = userInfo;
 
   void addImportantLog("admin_user_data_viewed", { uid }, adminUid);
 
@@ -912,6 +918,9 @@ async function buildUserData(
   };
 }
 
+const getNonEmpty = (value: string | undefined): string | undefined =>
+  value === undefined || value === "" ? undefined : value;
+
 /** Admin only: the notes admins left on a user, and how many results are hidden from them. */
 export async function getAdminNotes(
   req: MonkeyRequest<undefined, undefined, AdminUserUidPath>,
@@ -921,8 +930,25 @@ export async function getAdminNotes(
     AdminNotesDAL.getNotes(uid),
     countHidden(uid),
   ]);
+  // show each author's current public name, not the one stored with the note
+  const authorUids = [...new Set(notes.map((note) => note.authorUid))];
+  const authors = await UserDAL.getUsersCollection()
+    .find(
+      { uid: { $in: authorUids } },
+      { projection: { uid: 1, name: 1, firstName: 1, lastName: 1 } },
+    )
+    .toArray();
+  const authorNames = new Map(
+    authors.map((author) => [author.uid, getPublicDisplayName(author)]),
+  );
   return new MonkeyResponse("Admin notes retrieved", {
-    notes: notes.map((note) => replaceObjectId(note)),
+    notes: notes.map((note) =>
+      replaceObjectId({
+        ...note,
+        authorName:
+          getNonEmpty(authorNames.get(note.authorUid)) ?? note.authorName,
+      }),
+    ),
     hiddenResults,
   });
 }
@@ -936,13 +962,16 @@ export async function addAdminNote(
   // throws 404 for an unknown user
   await UserDAL.getPartialUser(uid, "add admin note", ["uid"]);
   const admin = await UserDAL.getPartialUser(adminUid, "add admin note", [
+    "uid",
     "name",
+    "firstName",
+    "lastName",
   ]);
   const note = await AdminNotesDAL.addNote({
     uid,
     text: req.body.text,
     authorUid: adminUid,
-    authorName: admin.name,
+    authorName: getPublicDisplayName(admin) || admin.name,
   });
   void addLog("admin_note_added", { uid }, adminUid);
   return new MonkeyResponse("Note added", replaceObjectId(note));

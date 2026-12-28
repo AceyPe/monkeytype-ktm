@@ -467,6 +467,17 @@ export const AdminUserUidPathSchema = z.object({
 });
 export type AdminUserUidPath = z.infer<typeof AdminUserUidPathSchema>;
 
+export const GetUserAsAdminQuerySchema = z.object({
+  /** the path's uid is the user's MongoDB id, which is safe to put in a URL */
+  id: z
+    .string()
+    .length(0)
+    .transform((it) => it === "")
+    .or(z.boolean())
+    .default(false),
+});
+export type GetUserAsAdminQuery = z.infer<typeof GetUserAsAdminQuerySchema>;
+
 export const AdminNoteSchema = z.object({
   _id: IdSchema,
   text: z.string(),
@@ -524,6 +535,7 @@ export const usersContract = c.router(
       method: "GET",
       path: "/admin/:uid/data",
       pathParams: AdminUserUidPathSchema,
+      query: GetUserAsAdminQuerySchema.strict(),
       responses: {
         200: GetUserResponseSchema,
       },

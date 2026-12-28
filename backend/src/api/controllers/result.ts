@@ -201,8 +201,7 @@ export async function getResultByIdForUserAsAdmin(
 /**
  * Admin only: hides a result from the user, their stats, the site stats and
  * every leaderboard (it stays stored, and admins still see it), or shows it
- * again. Attempts the anticheat review rejected are shown again by accepting
- * them in the review instead.
+ * again, including attempts the anticheat review rejected.
  */
 export async function setResultHiddenAsAdmin(
   req: MonkeyRequest<undefined, SetResultHiddenRequest, AdminResultByIdPath>,
@@ -212,7 +211,8 @@ export async function setResultHiddenAsAdmin(
   const { hidden } = req.body;
   const dailyLeaderboardsConfig = req.ctx.configuration.dailyLeaderboards;
 
-  const current = await ResultDAL.getResult(uid, resultId, true);
+  // throws 404 for an unknown result
+  await ResultDAL.getResult(uid, resultId, true);
   const id = new ObjectId(resultId);
 
   if (hidden) {
@@ -227,12 +227,6 @@ export async function setResultHiddenAsAdmin(
       void addLog("admin_result_hidden", { uid, resultId }, adminUid);
     }
   } else {
-    if (current.hidden?.by === "anticheat") {
-      throw new MonkeyError(
-        409,
-        "The anticheat review rejected this attempt, accept it there to show it again",
-      );
-    }
     const before = await unhideResult(uid, id);
     if (before !== null) {
       await putBackOnLeaderboards(uid, before);

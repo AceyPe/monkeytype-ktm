@@ -1,6 +1,7 @@
 import * as PageController from "./page-controller";
 import * as DashboardAccess from "../states/dashboard-access";
 import * as AccountView from "../states/account-view";
+import * as DB from "../db";
 import * as AdminStatus from "../states/admin-status";
 import {
   LEADERBOARDS_HIDDEN,
@@ -241,27 +242,47 @@ const routes: Route[] = [
         return;
       }
 
-      // admins can open another user's account stats with /account?uid=<uid>
-      const viewUid = new URLSearchParams(window.location.search).get("uid");
+      // admins can open another user's account stats with /account?id=<mongoId>;
+      // older links carry ?uid=<uid>, but the uid is an IEEE member id and
+      // must not stay in the address bar
+      const search = new URLSearchParams(window.location.search);
+      const viewMongoId = search.get("id") ?? "";
+      const viewUid = viewMongoId === "" ? (search.get("uid") ?? "") : "";
       const previousViewedUid = AccountView.getViewedUid();
+      const isOwnAccount =
+        viewMongoId !== ""
+          ? viewMongoId === DB.getSnapshot()?.mongoId
+          : viewUid === getAuthenticatedUser()?.uid;
 
-      if (
-        viewUid !== null &&
-        viewUid !== "" &&
-        viewUid !== getAuthenticatedUser()?.uid
-      ) {
+      if ((viewMongoId !== "" || viewUid !== "") && !isOwnAccount) {
         const adminStatus = await Ape.users.getAdminStatus();
         if (adminStatus.status !== 200 || !adminStatus.body.data.isAdmin) {
           Notifications.add("Admin access required", -1);
           await navigate("/account", { ...options, force: true });
           return;
         }
-        if (viewUid !== previousViewedUid) {
+        const alreadyViewed =
+          viewMongoId !== ""
+            ? viewMongoId === AccountView.getViewedMongoId()
+            : viewUid === previousViewedUid;
+        if (!alreadyViewed) {
           AccountView.clear();
-          if (!(await AccountView.load(viewUid))) {
+          const loaded =
+            viewMongoId !== ""
+              ? await AccountView.load(viewMongoId, "mongoId")
+              : await AccountView.load(viewUid, "uid");
+          if (!loaded) {
             await navigate("/account", { ...options, force: true });
             return;
           }
+        }
+        const mongoId = AccountView.getViewedMongoId() ?? "";
+        if (viewMongoId === "" && mongoId !== "") {
+          window.history.replaceState(
+            null,
+            "",
+            `/account?id=${encodeURIComponent(mongoId)}`,
+          );
         }
       } else {
         AccountView.clear();

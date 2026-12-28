@@ -684,8 +684,7 @@
   }
 }
 
-.pageAccount .resultHideButton,
-.pageAccount .resultHiddenTag {
+.pageAccount .resultHideButton {
   font-size: 0.8em;
   white-space: nowrap;
 }
@@ -694,7 +693,6 @@
   padding: 0.4em 0.8em;
 }
 
-.pageAccount .resultHideButton.hiddenResult,
-.pageAccount .resultHiddenTag {
+.pageAccount .resultHideButton.hiddenResult {
   color: var(--error-color);
 }

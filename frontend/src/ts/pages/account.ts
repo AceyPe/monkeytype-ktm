@@ -22,7 +22,7 @@ import * as Skeleton from "../utils/skeleton";
 import type { ScaleChartOptions, LinearScaleOptions } from "chart.js";
 import * as ConfigEvent from "../observables/config-event";
 import * as ActivePage from "../states/active-page";
-import { getAuthenticatedUser } from "../firebase";
+import { getAuthenticatedUser, getPublicProfileDisplayName } from "../firebase";
 import * as Loader from "../elements/loader";
 import * as ResultBatches from "../elements/result-batches";
 import Format from "../utils/format";
@@ -77,11 +77,12 @@ function isHiddenResult(result: SnapshotResult<Mode>): boolean {
 /** Admin view only: the button that hides the result from the user, or shows it again. */
 function hideButtonHtml(result: SnapshotResult<Mode>): string {
   if (!AccountView.isViewingOtherUser()) return "";
-  if (result.hidden?.by === "anticheat") {
-    return `<span class="resultHiddenTag anticheat" aria-label="Rejected by the anti-cheat review: hidden from the user, their stats and the leaderboards. Accept it in the anti-cheat dashboard to show it again." data-balloon-pos="up" data-balloon-length="large"><i class="fas fa-fw fa-shield-alt"></i> rejected</span>`;
-  }
-  if (result.hidden?.by === "admin") {
-    return `<button class="resultHideButton hiddenResult" data-result-id="${result._id}" aria-label="Hidden from the user, their stats and the leaderboards. Click to show it again." data-balloon-pos="up" data-balloon-length="large"><i class="fas fa-fw fa-eye-slash"></i> unhide</button>`;
+  if (isHiddenResult(result)) {
+    const why =
+      result.hidden?.by === "anticheat"
+        ? " (rejected by the anti-cheat review)"
+        : "";
+    return `<button class="resultHideButton hiddenResult" data-result-id="${result._id}" aria-label="Hidden from the user, their stats and the leaderboards${why}. Click to show it again." data-balloon-pos="up" data-balloon-length="large"><i class="fas fa-fw fa-eye-slash"></i> unhide</button>`;
   }
   return `<button class="resultHideButton" data-result-id="${result._id}" aria-label="Hide from the user, their stats and the leaderboards (admins still see it)" data-balloon-pos="up" data-balloon-length="large"><i class="fas fa-fw fa-eye-slash"></i> hide</button>`;
 }
@@ -1397,15 +1398,25 @@ function updateAdminViewBanner(): void {
 
   if (!viewing) return;
 
-  const name = AccountView.getAccountSnapshot()?.name ?? "";
   const uid = AccountView.getViewedUid() ?? "";
+  const snapshot = AccountView.getAccountSnapshot();
+  const name =
+    (snapshot !== undefined
+      ? getPublicProfileDisplayName({ ...snapshot, uid })
+      : "") || "Member";
   const banner = $(
     `<div class="adminViewBanner"><i class="fas icon fa-user-shield"></i><p></p><a class="button" router-link></a></div>`,
   );
   banner.find("p").text(`Admin view: you are viewing ${name}'s account stats`);
+  const mongoId = AccountView.getViewedMongoId() ?? "";
   banner
     .find("a")
-    .attr("href", `/profile/${encodeURIComponent(uid)}?isUid`)
+    .attr(
+      "href",
+      mongoId !== ""
+        ? `/profile/${encodeURIComponent(mongoId)}?id`
+        : `/profile/${encodeURIComponent(uid)}?isUid`,
+    )
     .text("back to profile");
   content.prepend(banner);
 }

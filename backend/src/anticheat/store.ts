@@ -3,6 +3,7 @@ import { CompletedEvent, Replay } from "@monkeytype/schemas/results";
 import * as db from "../init/db";
 import { getUsersCollection } from "../dal/user";
 import type { DBResult } from "../utils/result";
+import { getPublicDisplayName } from "../utils/user-email";
 import {
   AnticheatDecision,
   DBUserAnticheat,
@@ -264,15 +265,20 @@ export async function getEvidence(
   const users = await getUsersCollection()
     .find(
       { uid: { $in: evidenceUids } },
-      { projection: { uid: 1, name: 1, email: 1 } },
+      {
+        projection: { uid: 1, name: 1, email: 1, firstName: 1, lastName: 1 },
+      },
     )
     .toArray();
   const byUid = new Map(users.map((u) => [u.uid, u]));
-  return evidence.map((e) => ({
-    ...e,
-    name: byUid.get(e.uid)?.name,
-    email: byUid.get(e.uid)?.email,
-  }));
+  return evidence.map((e) => {
+    const user = byUid.get(e.uid);
+    return {
+      ...e,
+      name: user !== undefined ? getPublicDisplayName(user) : undefined,
+      email: user?.email,
+    };
+  });
 }
 
 const escapeRegex = (value: string): string =>
@@ -396,7 +402,7 @@ export async function getFlaggedUsers(): Promise<
     .toArray();
   return users.map((u) => ({
     uid: u.uid,
-    name: u.name,
+    name: getPublicDisplayName(u),
     email: u.email,
     firstName: u.firstName,
     lastName: u.lastName,

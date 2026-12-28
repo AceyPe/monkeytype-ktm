@@ -39,7 +39,7 @@ import { Configuration } from "@monkeytype/schemas/configuration";
 import {
   getAdminDisplayEmail,
   isStoredUserEmail,
-  looksLikeIeeeMemberId,
+  getPublicDisplayName,
 } from "../utils/user-email";
 import { isToday, isYesterday } from "@monkeytype/util/date-and-time";
 import GeorgeQueue from "../queues/george-queue";
@@ -323,34 +323,6 @@ export async function getUserByEmail(
   );
 }
 
-function getDisplayNameFromParts(
-  firstName?: string,
-  lastName?: string,
-): string {
-  return [firstName, lastName]
-    .filter((part): part is string => typeof part === "string" && part !== "")
-    .map((part) => part.trim())
-    .join(" ")
-    .trim();
-}
-
-function getAdminUserDisplayName(user: {
-  uid: string;
-  name: string;
-  firstName?: string;
-  lastName?: string;
-}): string {
-  const fullName = getDisplayNameFromParts(user.firstName, user.lastName);
-  if (fullName !== "") return fullName;
-
-  const name = user.name.trim();
-  if (name === "" || looksLikeIeeeMemberId(name) || name === user.uid.trim()) {
-    return "";
-  }
-
-  return name;
-}
-
 const ADMIN_USER_LIST_PROJECTION = {
   uid: 1,
   name: 1,
@@ -382,7 +354,7 @@ function toAdminUserListItem(
 ): AdminUserListItem {
   return {
     uid: user.uid,
-    displayName: getAdminUserDisplayName(user),
+    displayName: getPublicDisplayName(user),
     email: getAdminDisplayEmail(user),
     geocode: user.geocode,
     grade: user.grade,
@@ -573,7 +545,7 @@ export async function getUsersForAdminByUids(uids: string[]): Promise<
     users.map((user) => [
       user.uid,
       {
-        displayName: getAdminUserDisplayName(user),
+        displayName: getPublicDisplayName(user),
         email: getAdminDisplayEmail(user),
         geocode: user.geocode,
         grade: user.grade,
@@ -598,7 +570,7 @@ export async function getBadgeHolders(
 
   return users.map((user) => ({
     uid: user.uid,
-    displayName: getAdminUserDisplayName(user),
+    displayName: getPublicDisplayName(user),
     email: getAdminDisplayEmail(user),
   }));
 }
