@@ -23,6 +23,7 @@ import type { ScaleChartOptions, LinearScaleOptions } from "chart.js";
 import * as ConfigEvent from "../observables/config-event";
 import * as ActivePage from "../states/active-page";
 import * as AccountAdminNotes from "../elements/account-admin-notes";
+import { MAX_BULK_HIDDEN_RESULTS } from "@monkeytype/contracts/results";
 import { getAuthenticatedUser, getPublicProfileDisplayName } from "../firebase";
 import * as Loader from "../elements/loader";
 import * as ResultBatches from "../elements/result-batches";
@@ -1377,8 +1378,16 @@ async function setResultHidden(
   });
   if (response.status !== 200) return response.body.message;
 
-  const hidden = response.body.data.hidden;
-  if (hidden === null) {
+  applyHiddenMark(result, response.body.data.hidden);
+  return undefined;
+}
+
+/** Records the result's hidden mark from the server and redraws its row. */
+function applyHiddenMark(
+  result: SnapshotResult<Mode>,
+  hidden: SnapshotResult<Mode>["hidden"] | null,
+): void {
+  if (hidden === null || hidden === undefined) {
     delete result.hidden;
   } else {
     result.hidden = hidden;
@@ -1387,7 +1396,6 @@ async function setResultHidden(
   }
   // swap just this row in place instead of re-rendering the whole page
   historyTable.refreshRow(result);
-  return undefined;
 }
 
 const HIDE_CONFIRM_TEXT =
@@ -1535,15 +1543,32 @@ $(".pageAccount").on(
     Loader.show();
     let done = 0;
     let firstError: string | undefined = undefined;
-    // one at a time: each hide takes the test off its leaderboards in turn
-    for (const result of results) {
-      const error = await setResultHidden(result, hide);
-      if (error !== undefined) {
-        firstError ??= error;
-        continue;
+    const viewedUid = AccountView.getViewedUid();
+    const byId = new Map(results.map((it) => [it._id, it]));
+    const ids = [...byId.keys()];
+    // one request per batch the server accepts, not one per test
+    for (let i = 0; viewedUid !== undefined && i < ids.length; ) {
+      const batch = ids.slice(i, i + MAX_BULK_HIDDEN_RESULTS);
+      i += MAX_BULK_HIDDEN_RESULTS;
+      const response = await Ape.results.setManyHiddenAsAdmin({
+        params: { uid: viewedUid },
+        body: { resultIds: batch, hidden: hide },
+      });
+      if (response.status !== 200) {
+        firstError ??= response.body.message;
+        break;
       }
-      done++;
-      selectedResultIds.delete(result._id);
+      for (const item of response.body.data.results) {
+        const result = byId.get(item.resultId);
+        if (result === undefined) continue;
+        if (item.error !== undefined) {
+          firstError ??= item.error;
+          continue;
+        }
+        applyHiddenMark(result, item.hidden);
+        selectedResultIds.delete(result._id);
+        done++;
+      }
     }
     Loader.hide();
     buttons.prop("disabled", false);

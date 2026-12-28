@@ -52,6 +52,8 @@ import {
   UpdateResultTagsResponse,
   SetResultHiddenRequest,
   SetResultHiddenResponse,
+  SetResultsHiddenRequest,
+  SetResultsHiddenResponse,
 } from "@monkeytype/contracts/results";
 import { ObjectId } from "mongodb";
 import { hideResult, unhideResult } from "../../utils/hidden-results";
@@ -64,6 +66,7 @@ import {
   CompletedEvent,
   KeyStats,
   PostResultResponse,
+  ResultHidden,
   XpBreakdown,
 } from "@monkeytype/schemas/results";
 import {
@@ -200,19 +203,19 @@ export async function getResultByIdForUserAsAdmin(
 }
 
 /**
- * Admin only: hides a result from the user, their stats, the site stats and
+ * Hides one of the user's results from them, their stats, the site stats and
  * every leaderboard (it stays stored, and admins still see it), or shows it
- * again, including attempts the anticheat review rejected.
+ * again, including attempts the anticheat review rejected. Hiding a test still
+ * waiting for the anticheat review rejects it. Returns the result's mark now.
+ * Throws 404 for an unknown result.
  */
-export async function setResultHiddenAsAdmin(
-  req: MonkeyRequest<undefined, SetResultHiddenRequest, AdminResultByIdPath>,
-): Promise<SetResultHiddenResponse> {
-  const { uid: adminUid } = req.ctx.decodedToken;
-  const { uid, resultId } = req.params;
-  const { hidden } = req.body;
-  const dailyLeaderboardsConfig = req.ctx.configuration.dailyLeaderboards;
-
-  // throws 404 for an unknown result
+async function applyResultHidden(
+  uid: string,
+  resultId: string,
+  hidden: boolean,
+  adminUid: string,
+  dailyLeaderboardsConfig: Configuration["dailyLeaderboards"],
+): Promise<ResultHidden | null> {
   const current = await ResultDAL.getResult(uid, resultId, true);
   const id = new ObjectId(resultId);
 
@@ -244,9 +247,64 @@ export async function setResultHiddenAsAdmin(
   }
 
   const after = await ResultDAL.getResult(uid, resultId, true);
+  return after.hidden ?? null;
+}
+
+/** Admin only: hides one result from the user, or shows it again. */
+export async function setResultHiddenAsAdmin(
+  req: MonkeyRequest<undefined, SetResultHiddenRequest, AdminResultByIdPath>,
+): Promise<SetResultHiddenResponse> {
+  const { uid: adminUid } = req.ctx.decodedToken;
+  const { uid, resultId } = req.params;
+  const { hidden } = req.body;
+
+  const mark = await applyResultHidden(
+    uid,
+    resultId,
+    hidden,
+    adminUid,
+    req.ctx.configuration.dailyLeaderboards,
+  );
   return new MonkeyResponse(hidden ? "Result hidden" : "Result shown again", {
-    hidden: after.hidden ?? null,
+    hidden: mark,
   });
+}
+
+/**
+ * Admin only: hides several results from the user, or shows them again, in
+ * one request. They are handled one after another (each can change the same
+ * personal best or contest best), and one failing doesn't stop the rest.
+ */
+export async function setResultsHiddenAsAdmin(
+  req: MonkeyRequest<undefined, SetResultsHiddenRequest, AdminResultsUidPath>,
+): Promise<SetResultsHiddenResponse> {
+  const { uid: adminUid } = req.ctx.decodedToken;
+  const { uid } = req.params;
+  const { resultIds, hidden } = req.body;
+  const dailyLeaderboardsConfig = req.ctx.configuration.dailyLeaderboards;
+
+  const results: SetResultsHiddenResponse["data"]["results"] = [];
+  for (const resultId of new Set(resultIds)) {
+    try {
+      const mark = await applyResultHidden(
+        uid,
+        resultId,
+        hidden,
+        adminUid,
+        dailyLeaderboardsConfig,
+      );
+      results.push({ resultId, hidden: mark });
+    } catch (e) {
+      if (!(e instanceof MonkeyError)) throw e;
+      results.push({ resultId, error: e.message });
+    }
+  }
+
+  const done = results.filter((it) => it.error === undefined).length;
+  return new MonkeyResponse(
+    `${done} of ${results.length} results ${hidden ? "hidden" : "shown again"}`,
+    { results },
+  );
 }
 
 export async function getLastResult(

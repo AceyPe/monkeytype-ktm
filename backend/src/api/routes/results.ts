@@ -20,6 +20,10 @@ export default s.router(resultsContract, {
     handler: async (r) =>
       callController(ResultController.setResultHiddenAsAdmin)(r),
   },
+  setManyHiddenAsAdmin: {
+    handler: async (r) =>
+      callController(ResultController.setResultsHiddenAsAdmin)(r),
+  },
   getById: {
     handler: async (r) => callController(ResultController.getResultById)(r),
   },

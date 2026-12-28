@@ -72,6 +72,33 @@ export type SetResultHiddenResponse = z.infer<
   typeof SetResultHiddenResponseSchema
 >;
 
+/** The most results one bulk hide or show request may name. */
+export const MAX_BULK_HIDDEN_RESULTS = 200;
+
+export const SetResultsHiddenRequestSchema = z.object({
+  resultIds: z.array(IdSchema).min(1).max(MAX_BULK_HIDDEN_RESULTS),
+  hidden: z.boolean(),
+});
+export type SetResultsHiddenRequest = z.infer<
+  typeof SetResultsHiddenRequestSchema
+>;
+export const SetResultsHiddenResponseSchema = responseWithData(
+  z.object({
+    results: z.array(
+      z.object({
+        resultId: IdSchema,
+        /** the result's mark now; absent when it failed */
+        hidden: ResultHiddenSchema.nullable().optional(),
+        /** why it failed */
+        error: z.string().optional(),
+      }),
+    ),
+  }),
+);
+export type SetResultsHiddenResponse = z.infer<
+  typeof SetResultsHiddenResponseSchema
+>;
+
 export type GetResultByIdResponse = z.infer<typeof GetResultByIdResponseSchema>;
 
 export const AddResultRequestSchema = z.object({
@@ -167,6 +194,22 @@ export const resultsContract = c.router(
         409: MonkeyClientError.describe(
           "An attempt the anticheat review rejected",
         ),
+      },
+      metadata: meta({
+        rateLimit: "adminLimit",
+        requirePermission: "admin",
+      }),
+    },
+    setManyHiddenAsAdmin: {
+      summary: "hide or show several results (admin)",
+      description:
+        "Hide several of a user's results at once, or show them again, in one request. Each is handled as by the single hide endpoint, one after another; the response lists what happened to each. Admin only.",
+      method: "POST",
+      path: "/admin/:uid/hidden",
+      pathParams: AdminResultsUidPathSchema,
+      body: SetResultsHiddenRequestSchema.strict(),
+      responses: {
+        200: SetResultsHiddenResponseSchema,
       },
       metadata: meta({
         rateLimit: "adminLimit",

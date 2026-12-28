@@ -10,6 +10,7 @@ import type {
   GetAnticheatFlagsResponse,
   ReviewAnticheatAttemptRequest,
 } from "@monkeytype/contracts/admin";
+import { MAX_BULK_REVIEWED_ATTEMPTS } from "@monkeytype/contracts/admin";
 
 type FlaggedUser = GetAnticheatFlagsResponse["data"][number];
 type Evidence = GetAnticheatEvidenceResponse["data"][number];
@@ -782,20 +783,23 @@ async function review(
       response.status === 200 ? 1 : -1,
     );
   }
-  if (response.status === 200) {
-    const reviewedAt = Date.now();
-    for (const e of copiesOf(evidenceId)) {
-      if (e.review === undefined) continue;
-      // accepting an accepted attempt changes nothing on the server
-      if (action === "accept" && e.review.status === "accepted") continue;
-      e.review = { ...e.review, status: statusAfter[action], reviewedAt };
-    }
-    moveEvidence(evidenceId);
-  }
+  if (response.status === 200) markReviewed(evidenceId, action);
   renderReviewRows(evidenceId);
   renderPendingCount();
   renderDetailHeader();
   return response.status === 200;
+}
+
+/** Records a review the server applied, and moves the attempt to its new tab. */
+function markReviewed(evidenceId: string, action: ReviewAction): void {
+  const reviewedAt = Date.now();
+  for (const e of copiesOf(evidenceId)) {
+    if (e.review === undefined) continue;
+    // accepting an accepted attempt changes nothing on the server
+    if (action === "accept" && e.review.status === "accepted") continue;
+    e.review = { ...e.review, status: statusAfter[action], reviewedAt };
+  }
+  moveEvidence(evidenceId);
 }
 
 /**
@@ -863,21 +867,47 @@ async function reviewAll(action: "accept" | "reject"): Promise<void> {
   const ids = heldIds();
   if (ids.length === 0) return;
   state.busy = true;
-  renderDetailHeader();
-  let done = 0;
   for (const id of ids) {
-    // stop on the first failure (rate limit, lost session) instead of
-    // repeating the same error for every attempt
-    if (!(await review(id, action, false))) break;
-    done++;
+    state.reviewing.add(id);
+    renderReviewRows(id);
+  }
+  renderDetailHeader();
+
+  // one request per batch the server accepts, not one per attempt
+  let done = 0;
+  let firstError: string | undefined = undefined;
+  for (let i = 0; i < ids.length; i += MAX_BULK_REVIEWED_ATTEMPTS) {
+    const batch = ids.slice(i, i + MAX_BULK_REVIEWED_ATTEMPTS);
+    const response = await Ape.admin.reviewAnticheatAttempts({
+      body: { evidenceIds: batch, action },
+    });
+    if (response.status !== 200) {
+      firstError ??= response.body.message ?? "Review failed";
+      break;
+    }
+    for (const result of response.body.data.results) {
+      if (result.error !== undefined) {
+        firstError ??= result.error;
+        continue;
+      }
+      markReviewed(result.evidenceId, action);
+      done++;
+    }
+  }
+
+  for (const id of ids) {
+    state.reviewing.delete(id);
+    renderReviewRows(id);
   }
   state.busy = false;
+  renderPendingCount();
   renderDetailHeader();
-  if (done > 0) {
-    Notifications.add(
-      `${action === "accept" ? "Accepted" : "Rejected"} ${done} of ${ids.length} held attempt${ids.length === 1 ? "" : "s"}`,
-      done === ids.length ? 1 : 0,
-    );
+  const verb = action === "accept" ? "Accepted" : "Rejected";
+  const of = `${done} of ${ids.length} held attempt${ids.length === 1 ? "" : "s"}`;
+  if (firstError !== undefined) {
+    Notifications.add(`${verb} ${of}. Failed: ${firstError}`, -1);
+  } else {
+    Notifications.add(`${verb} ${of}`, 1);
   }
 }
 

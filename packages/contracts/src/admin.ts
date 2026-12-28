@@ -210,6 +210,35 @@ export type ReviewAnticheatAttemptRequest = z.infer<
   typeof ReviewAnticheatAttemptRequestSchema
 >;
 
+/** The most attempts one bulk review request may name. */
+export const MAX_BULK_REVIEWED_ATTEMPTS = 200;
+
+export const ReviewAnticheatAttemptsRequestSchema = z
+  .object({
+    evidenceIds: z.array(IdSchema).min(1).max(MAX_BULK_REVIEWED_ATTEMPTS),
+    action: z.enum(["accept", "reject"]),
+  })
+  .strict();
+export type ReviewAnticheatAttemptsRequest = z.infer<
+  typeof ReviewAnticheatAttemptsRequestSchema
+>;
+export const ReviewAnticheatAttemptsResponseSchema = responseWithData(
+  z.object({
+    results: z.array(
+      z.object({
+        evidenceId: IdSchema,
+        /** what was done, when it worked */
+        message: z.string().optional(),
+        /** why it failed */
+        error: z.string().optional(),
+      }),
+    ),
+  }),
+);
+export type ReviewAnticheatAttemptsResponse = z.infer<
+  typeof ReviewAnticheatAttemptsResponseSchema
+>;
+
 export const SetAnticheatFlagRequestSchema = z
   .object({
     uid: IdSchema,
@@ -325,6 +354,17 @@ export const adminContract = c.router(
       body: ReviewAnticheatAttemptRequestSchema,
       responses: {
         200: MonkeyResponseSchema,
+      },
+    },
+    reviewAnticheatAttempts: {
+      summary: "review several held attempts",
+      description:
+        "Accept or reject several held attempts in one request. Each is handled as by the single review endpoint, one after another; the response lists what happened to each.",
+      method: "POST",
+      path: "/anticheat/review/bulk",
+      body: ReviewAnticheatAttemptsRequestSchema,
+      responses: {
+        200: ReviewAnticheatAttemptsResponseSchema,
       },
     },
     sendForgotPasswordEmail: {

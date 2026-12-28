@@ -11,6 +11,8 @@ import {
   GetAnticheatFlagsResponse,
   GetAnticheatReplayResponse,
   ReviewAnticheatAttemptRequest,
+  ReviewAnticheatAttemptsRequest,
+  ReviewAnticheatAttemptsResponse,
   SetAnticheatFlagRequest,
   RejectReportsRequest,
   SendForgotPasswordEmailRequest,
@@ -118,6 +120,46 @@ export async function reviewAnticheatAttempt(
     adminUid,
   );
   return new MonkeyResponse(message, null);
+}
+
+/**
+ * Accepts or rejects several held attempts in one request. They are handled
+ * one after another (each can change the same personal best or contest best),
+ * and one failing doesn't stop the rest.
+ */
+export async function reviewAnticheatAttempts(
+  req: MonkeyRequest<undefined, ReviewAnticheatAttemptsRequest>,
+): Promise<ReviewAnticheatAttemptsResponse> {
+  const { evidenceIds, action } = req.body;
+  const adminUid = req.ctx.decodedToken.uid;
+  const dailyLeaderboardsConfig = req.ctx.configuration.dailyLeaderboards;
+
+  const results: ReviewAnticheatAttemptsResponse["data"]["results"] = [];
+  for (const evidenceId of new Set(evidenceIds)) {
+    try {
+      const message = await reviewAttempt(
+        evidenceId,
+        action,
+        adminUid,
+        dailyLeaderboardsConfig,
+      );
+      results.push({ evidenceId, message });
+      void addImportantLog(
+        "admin_anticheat_attempt_reviewed",
+        { evidenceId, action, by: adminUid },
+        adminUid,
+      );
+    } catch (e) {
+      if (!(e instanceof MonkeyError)) throw e;
+      results.push({ evidenceId, error: e.message });
+    }
+  }
+
+  const done = results.filter((it) => it.error === undefined).length;
+  return new MonkeyResponse(
+    `${done} of ${results.length} attempts ${action === "accept" ? "accepted" : "rejected"}`,
+    { results },
+  );
 }
 
 export async function setAnticheatFlag(
