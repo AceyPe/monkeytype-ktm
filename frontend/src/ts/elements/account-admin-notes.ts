@@ -1,17 +1,18 @@
 import { format } from "date-fns/format";
 import Ape from "../ape";
-import * as AdminStatus from "../states/admin-status";
+import * as AccountView from "../states/account-view";
 import * as Notifications from "./notifications";
 import { escapeHTML } from "../utils/misc";
 import { AdminNote } from "@monkeytype/contracts/users";
 
 /**
- * Admin-only panel on a user's profile: notes admins leave on the user (so
- * whoever opens the profile next knows their history), and how many of the
- * user's tests are hidden from them. Never shown to the user.
+ * Admin-only panel on the admin view of a user's account stats: notes admins
+ * leave on the user (so whoever opens their stats next knows their history),
+ * and how many of the user's tests are hidden from them. Never shown to the
+ * user.
  */
 
-const panelSelector = ".page.pageProfile .adminNotes";
+const panelSelector = ".pageAccount .adminNotes";
 
 let shownUid: string | undefined = undefined;
 
@@ -49,15 +50,22 @@ function hiddenSummary(hidden: { admin: number; anticheat: number }): string {
   return `${total} hidden ${total === 1 ? "test" : "tests"}: ${parts.join(", ")}.`;
 }
 
-/** Shows the panel for the viewed user, if the signed-in user is an admin. */
-export async function show(uid: string | undefined): Promise<void> {
+/** Shows the panel for the user an admin is viewing; clears it otherwise. */
+export async function show(): Promise<void> {
+  const uid = AccountView.getViewedUid();
+  if (uid === undefined || uid === "") {
+    clear();
+    return;
+  }
+  if (uid === shownUid) return;
   clear();
-  if (uid === undefined || uid === "") return;
-  if (!(await AdminStatus.isAdmin())) return;
-  // the admin may have moved to another profile while waiting
-  if ($(".page.pageProfile .profile").attr("uid") !== uid) return;
   shownUid = uid;
   await load(uid);
+}
+
+/** Reloads the panel, e.g. after tests were hidden or shown again. */
+export async function refresh(): Promise<void> {
+  if (shownUid !== undefined) await load(shownUid);
 }
 
 async function load(uid: string): Promise<void> {
@@ -72,21 +80,15 @@ async function load(uid: string): Promise<void> {
   }
   const { notes, hiddenResults } = response.body.data;
   const hiddenCount = hiddenResults.admin + hiddenResults.anticheat;
-  // the uid is an IEEE member id, so the url carries the MongoDB id when known
-  const mongoId = $(".page.pageProfile .profile").attr("mongoid") ?? "";
-  const accountUrl =
-    mongoId !== ""
-      ? `/account?id=${encodeURIComponent(mongoId)}`
-      : `/account?uid=${encodeURIComponent(uid)}`;
 
   panel()
     .html(
       `
       <div class="top">
         <div class="title"><i class="fas fa-fw fa-user-shield"></i> admin notes <span class="sub">(only admins see this)</span></div>
-        <a class="hiddenTests ${hiddenCount > 0 ? "warning" : ""}" href="${accountUrl}" router-link>
+        <div class="hiddenTests ${hiddenCount > 0 ? "warning" : ""}">
           ${escapeHTML(hiddenSummary(hiddenResults))}
-        </a>
+        </div>
       </div>
       <form class="addNote">
         <textarea class="noteInput" maxlength="2000" rows="2" placeholder="add a note about this user, e.g. what they did and what was decided"></textarea>

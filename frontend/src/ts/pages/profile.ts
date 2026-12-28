@@ -3,7 +3,6 @@ import Page from "./page";
 import * as AdminStatus from "../states/admin-status";
 import * as NavigationEvent from "../observables/navigation-event";
 import * as Profile from "../elements/profile";
-import * as ProfileAdminNotes from "../elements/profile-admin-notes";
 import * as PbTables from "../elements/account/pb-tables";
 import * as Notifications from "../elements/notifications";
 import { checkIfGetParameterExists } from "../utils/misc";
@@ -179,8 +178,6 @@ function reset(): void {
       </div><div class="lbOptOutReminder hidden"></div>
       `);
 
-  ProfileAdminNotes.clear();
-
   const testActivityEl = document.querySelector(
     ".page.pageProfile .testActivity",
   );
@@ -206,7 +203,6 @@ async function update(options: UpdateOptions): Promise<void> {
     $(".page.pageProfile .preloader").addClass("hidden");
     await Profile.update("profile", options.data);
     void updateAdminStatsButton(options.data.uid);
-    void ProfileAdminNotes.show(options.data.uid);
     PbTables.update(
       // this cast is fine because pb tables can handle the partial data inside user profiles
       options.data.personalBests as unknown as PersonalBests,
@@ -243,7 +239,6 @@ async function update(options: UpdateOptions): Promise<void> {
       }
       await Profile.update("profile", profile);
       void updateAdminStatsButton(profile.uid);
-      void ProfileAdminNotes.show(profile.uid);
       // this cast is fine because pb tables can handle the partial data inside user profiles
       PbTables.update(profile.personalBests as unknown as PersonalBests, true);
 

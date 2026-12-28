@@ -696,3 +696,121 @@
 .pageAccount .resultHideButton.hiddenResult {
   color: var(--error-color);
 }
+
+// admin view: ticking tests to hide or unhide several at once
+.pageAccount .resultAdminCell {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.pageAccount .resultSelect {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  input {
+    margin: 0;
+    cursor: pointer;
+  }
+}
+
+.pageAccount .history thead .resultSelect {
+  margin-right: 0.5em;
+  vertical-align: middle;
+}
+
+.pageAccount .bulkHideBar {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  padding: 0.5em 1em;
+  margin-bottom: 0.5em;
+  border-radius: var(--roundness);
+  background: var(--sub-alt-color);
+  font-size: 0.9em;
+  &.hidden {
+    display: none;
+  }
+  .count {
+    margin-right: auto;
+    color: var(--text-color);
+  }
+  button {
+    padding: 0.4em 0.8em;
+  }
+  .bulkUnhide {
+    color: var(--error-color);
+  }
+}
+
+// admin view: notes admins leave on the viewed user
+.pageAccount .adminNotes {
+  margin-top: 2rem;
+  background: var(--sub-alt-color);
+  border-radius: var(--roundness);
+  box-shadow: 0 0 0 0.15rem var(--main-color);
+  padding: 1rem 1.5rem;
+  display: grid;
+  gap: 1rem;
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem 2rem;
+  }
+  .title {
+    color: var(--main-color);
+    .sub {
+      color: var(--sub-color);
+      font-size: 0.75em;
+    }
+  }
+  .hiddenTests {
+    color: var(--sub-color);
+    font-size: 0.9em;
+    &.warning {
+      color: var(--error-color);
+    }
+  }
+  .addNote {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem;
+    align-items: stretch;
+    textarea {
+      resize: vertical;
+      min-height: 2.5rem;
+    }
+  }
+  .notes {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .empty {
+    color: var(--sub-color);
+    font-size: 0.9em;
+  }
+  .note {
+    background: var(--bg-color);
+    border-radius: var(--roundness);
+    padding: 0.75rem 1rem;
+    display: grid;
+    gap: 0.25rem;
+    .text {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      color: var(--text-color);
+    }
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--sub-color);
+      font-size: 0.75em;
+    }
+    .deleteNote:hover {
+      color: var(--error-color);
+    }
+  }
+}

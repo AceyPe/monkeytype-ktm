@@ -22,6 +22,7 @@ import * as Skeleton from "../utils/skeleton";
 import type { ScaleChartOptions, LinearScaleOptions } from "chart.js";
 import * as ConfigEvent from "../observables/config-event";
 import * as ActivePage from "../states/active-page";
+import * as AccountAdminNotes from "../elements/account-admin-notes";
 import { getAuthenticatedUser, getPublicProfileDisplayName } from "../firebase";
 import * as Loader from "../elements/loader";
 import * as ResultBatches from "../elements/result-batches";
@@ -74,9 +75,28 @@ function isHiddenResult(result: SnapshotResult<Mode>): boolean {
   return result.hidden !== undefined;
 }
 
-/** Admin view only: the button that hides the result from the user, or shows it again. */
+/** Admin view: the tests ticked for hiding or unhiding at once, by result id. */
+const selectedResultIds = new Set<string>();
+let selectionUid: string | undefined = undefined;
+let lastToggledResultId: string | undefined = undefined;
+
+/** Drops the selection when the admin moves to another user. */
+function syncSelectionWithViewedUser(): void {
+  const uid = AccountView.getViewedUid();
+  if (uid === selectionUid) return;
+  selectionUid = uid;
+  selectedResultIds.clear();
+  lastToggledResultId = undefined;
+}
+
+/** Admin view only: the box that ticks the result, then the button that hides it or shows it again. */
 function hideButtonHtml(result: SnapshotResult<Mode>): string {
   if (!AccountView.isViewingOtherUser()) return "";
+  const checked = selectedResultIds.has(result._id) ? "checked" : "";
+  return `<div class="resultAdminCell"><label class="resultSelect"><input type="checkbox" class="resultSelectBox" data-result-id="${result._id}" ${checked} /></label>${singleHideButtonHtml(result)}</div>`;
+}
+
+function singleHideButtonHtml(result: SnapshotResult<Mode>): string {
   if (isHiddenResult(result)) {
     const why =
       result.hidden?.by === "anticheat"
@@ -129,6 +149,7 @@ function loadMoreLines(lineIndex?: number): void {
 
   historyTable.setLimit(newVisibleLines);
   historyTable.updateBody();
+  updateBulkHideBar();
 }
 
 function buildResultRow(result: SnapshotResult<Mode>): HTMLTableRowElement {
@@ -295,6 +316,8 @@ async function updateChartColors(): Promise<void> {
 function reset(): void {
   historyTable.setData([]);
   historyTable.updateBody();
+  selectedResultIds.clear();
+  updateBulkHideBar();
 
   ChartController.accountHistogram.getDataset("count").data = [];
   ChartController.accountActivity.getDataset("count").data = [];
@@ -789,6 +812,7 @@ async function fillContent(): Promise<void> {
   });
 
   historyTable.setData(filteredResults);
+  updateBulkHideBar();
 
   $(".pageAccount .group.history table thead tr td:nth-child(2)").text(
     Config.typingSpeedUnit,
@@ -1337,56 +1361,206 @@ $(".pageAccount button.loadMoreResults").on("click", async () => {
   Loader.hide();
 });
 
-$(".pageAccount").on("click", ".resultHideButton", async (event) => {
-  const target = $(event.currentTarget);
+/**
+ * Hides the result from the viewed user, or shows it again, and updates its
+ * row. Returns an error message on failure.
+ */
+async function setResultHidden(
+  result: SnapshotResult<Mode>,
+  hide: boolean,
+): Promise<string | undefined> {
   const viewedUid = AccountView.getViewedUid();
-  const resultId = target.attr("data-result-id");
-  if (viewedUid === undefined || resultId === undefined) return;
-  if (target.prop("disabled") === true) return;
-
-  const result = AccountView.getAccountSnapshot()?.results?.find(
-    (it) => it._id === resultId,
-  );
-  if (result === undefined) return;
-  const hide = !isHiddenResult(result);
-  if (
-    hide &&
-    !confirm(
-      "Hide this test? The user won't see it any more, and it won't count in their stats, the site stats or any leaderboard. Admins still see it here and can show it again.",
-    )
-  ) {
-    return;
-  }
-
-  target.prop("disabled", true);
-  Loader.show();
+  if (viewedUid === undefined) return "No user is being viewed";
   const response = await Ape.results.setHiddenAsAdmin({
-    params: { uid: viewedUid, resultId },
+    params: { uid: viewedUid, resultId: result._id },
     body: { hidden: hide },
   });
-  Loader.hide();
-  target.prop("disabled", false);
-
-  if (response.status !== 200) {
-    Notifications.add(
-      `Failed to ${hide ? "hide" : "show"} the test: ${response.body.message}`,
-      -1,
-    );
-    return;
-  }
+  if (response.status !== 200) return response.body.message;
 
   const hidden = response.body.data.hidden;
   if (hidden === null) {
     delete result.hidden;
   } else {
     result.hidden = hidden;
+    // hiding takes back a personal best it set
+    result.isPb = undefined;
   }
-  // hiding takes back a personal best it set
-  if (hidden !== null) result.isPb = undefined;
-  Notifications.add(hide ? "Test hidden" : "Test shown again", 1);
   // swap just this row in place instead of re-rendering the whole page
   historyTable.refreshRow(result);
+  return undefined;
+}
+
+const HIDE_CONFIRM_TEXT =
+  "The user won't see it any more, and it won't count in their stats, the site stats or any leaderboard. A test still waiting for the anti-cheat review is rejected. Admins still see it here and can show it again.";
+
+function findViewedResult(
+  resultId: string | undefined,
+): SnapshotResult<Mode> | undefined {
+  if (resultId === undefined) return undefined;
+  return AccountView.getAccountSnapshot()?.results?.find(
+    (it) => it._id === resultId,
+  );
+}
+
+$(".pageAccount").on("click", ".resultHideButton", async (event) => {
+  const target = $(event.currentTarget);
+  if (target.prop("disabled") === true) return;
+  const result = findViewedResult(target.attr("data-result-id"));
+  if (result === undefined) return;
+  const hide = !isHiddenResult(result);
+  if (hide && !confirm(`Hide this test? ${HIDE_CONFIRM_TEXT}`)) return;
+
+  target.prop("disabled", true);
+  Loader.show();
+  const error = await setResultHidden(result, hide);
+  Loader.hide();
+  target.prop("disabled", false);
+
+  if (error !== undefined) {
+    Notifications.add(
+      `Failed to ${hide ? "hide" : "show"} the test: ${error}`,
+      -1,
+    );
+    return;
+  }
+  Notifications.add(hide ? "Test hidden" : "Test shown again", 1);
+  updateBulkHideBar();
+  void AccountAdminNotes.refresh();
 });
+
+/** The ticked results that are loaded, in history order. */
+function getSelectedResults(): SnapshotResult<Mode>[] {
+  const results = AccountView.getAccountSnapshot()?.results ?? [];
+  return results.filter((it) => selectedResultIds.has(it._id));
+}
+
+function getShownResultIds(): string[] {
+  return $(".pageAccount .history tbody .resultSelectBox")
+    .toArray()
+    .map((el) => el.dataset["resultId"] ?? "")
+    .filter((id) => id !== "");
+}
+
+/** Shows how many tests are ticked and what can be done with them. */
+function updateBulkHideBar(): void {
+  syncSelectionWithViewedUser();
+  const selected = getSelectedResults();
+  const toHide = selected.filter((it) => !isHiddenResult(it)).length;
+  const toUnhide = selected.length - toHide;
+  const bar = $(".pageAccount .bulkHideBar");
+  bar.toggleClass("hidden", selected.length === 0);
+  bar
+    .find(".count")
+    .text(
+      `${selected.length} test${selected.length === 1 ? "" : "s"} selected`,
+    );
+  bar
+    .find(".bulkHide")
+    .toggleClass("hidden", toHide === 0)
+    .find("span")
+    .text(`hide ${toHide}`);
+  bar
+    .find(".bulkUnhide")
+    .toggleClass("hidden", toUnhide === 0)
+    .find("span")
+    .text(`unhide ${toUnhide}`);
+
+  const shown = getShownResultIds();
+  const shownSelected = shown.filter((id) => selectedResultIds.has(id)).length;
+  const all = $(".pageAccount .history .resultSelectAll");
+  all.prop("checked", shown.length > 0 && shownSelected === shown.length);
+  all.prop("indeterminate", shownSelected > 0 && shownSelected < shown.length);
+}
+
+$(".pageAccount").on("click", ".resultSelectBox", (event) => {
+  syncSelectionWithViewedUser();
+  const box = event.currentTarget as HTMLInputElement;
+  const resultId = box.dataset["resultId"];
+  if (resultId === undefined) return;
+  const checked = box.checked;
+
+  // shift-click ticks (or unticks) every shown test between this and the last one
+  let ids = [resultId];
+  const shown = getShownResultIds();
+  const from =
+    lastToggledResultId !== undefined ? shown.indexOf(lastToggledResultId) : -1;
+  const to = shown.indexOf(resultId);
+  if (event.shiftKey && from !== -1 && to !== -1) {
+    ids = shown.slice(Math.min(from, to), Math.max(from, to) + 1);
+  }
+  lastToggledResultId = resultId;
+
+  for (const id of ids) {
+    if (checked) selectedResultIds.add(id);
+    else selectedResultIds.delete(id);
+  }
+  $(".pageAccount .history tbody .resultSelectBox").each((_, el) => {
+    const input = el as HTMLInputElement;
+    input.checked = selectedResultIds.has(input.dataset["resultId"] ?? "");
+  });
+  updateBulkHideBar();
+});
+
+$(".pageAccount").on("change", ".resultSelectAll", (event) => {
+  syncSelectionWithViewedUser();
+  const checked = (event.currentTarget as HTMLInputElement).checked;
+  for (const id of getShownResultIds()) {
+    if (checked) selectedResultIds.add(id);
+    else selectedResultIds.delete(id);
+  }
+  $(".pageAccount .history tbody .resultSelectBox").prop("checked", checked);
+  updateBulkHideBar();
+});
+
+$(".pageAccount").on("click", ".bulkHideBar .bulkClear", () => {
+  selectedResultIds.clear();
+  $(".pageAccount .history tbody .resultSelectBox").prop("checked", false);
+  updateBulkHideBar();
+});
+
+$(".pageAccount").on(
+  "click",
+  ".bulkHideBar .bulkHide, .bulkHideBar .bulkUnhide",
+  async (event) => {
+    const hide = $(event.currentTarget).hasClass("bulkHide");
+    const results = getSelectedResults().filter(
+      (it) => isHiddenResult(it) !== hide,
+    );
+    if (results.length === 0) return;
+    const count = `${results.length} test${results.length === 1 ? "" : "s"}`;
+    if (hide && !confirm(`Hide ${count}? ${HIDE_CONFIRM_TEXT}`)) return;
+
+    const buttons = $(".pageAccount .bulkHideBar button");
+    buttons.prop("disabled", true);
+    Loader.show();
+    let done = 0;
+    let firstError: string | undefined = undefined;
+    // one at a time: each hide takes the test off its leaderboards in turn
+    for (const result of results) {
+      const error = await setResultHidden(result, hide);
+      if (error !== undefined) {
+        firstError ??= error;
+        continue;
+      }
+      done++;
+      selectedResultIds.delete(result._id);
+    }
+    Loader.hide();
+    buttons.prop("disabled", false);
+
+    const verb = hide ? "hidden" : "shown again";
+    if (firstError !== undefined) {
+      Notifications.add(
+        `${done} of ${results.length} tests ${verb}. Failed: ${firstError}`,
+        -1,
+      );
+    } else {
+      Notifications.add(`${done} test${done === 1 ? "" : "s"} ${verb}`, 1);
+    }
+    updateBulkHideBar();
+    void AccountAdminNotes.refresh();
+  },
+);
 
 /** Marks the page as an admin's read-only view of another user, or clears it. */
 function updateAdminViewBanner(): void {
@@ -1395,6 +1569,7 @@ function updateAdminViewBanner(): void {
   content.find(".adminViewBanner").remove();
   content.toggleClass("adminView", viewing);
   content.find(".profile .editProfileButton").toggleClass("hidden", viewing);
+  void AccountAdminNotes.show();
 
   if (!viewing) return;
 

@@ -281,6 +281,8 @@
 
     <!-- <div class="group createdDate">Account created on -</div> -->
 
+    <div class="adminNotes hidden"></div>
+
     <div class="testActivity hidden">
       <div class="wrapper">
         <div class="top">
@@ -692,6 +694,18 @@
     </div>
     <div class="group history">
       <!-- <div class="title">result history</div> -->
+      <div class="bulkHideBar adminOnlyColumn hidden">
+        <span class="count"></span>
+        <button type="button" class="bulkHide">
+          <i class="fas fa-fw fa-eye-slash"></i>
+          <span>hide</span>
+        </button>
+        <button type="button" class="bulkUnhide">
+          <i class="fas fa-fw fa-eye"></i>
+          <span>unhide</span>
+        </button>
+        <button type="button" class="bulkClear textButton">clear</button>
+      </div>
       <table width="100%">
         <thead>
           <tr>
@@ -728,7 +742,16 @@
             >
               date
             </td>
-            <td class="adminOnlyColumn">admin</td>
+            <td class="adminOnlyColumn">
+              <label
+                class="resultSelect"
+                aria-label="Select every test shown"
+                data-balloon-pos="up"
+              >
+                <input type="checkbox" class="resultSelectAll" />
+              </label>
+              admin
+            </td>
           </tr>
         </thead>
         <tbody></tbody>
