@@ -146,6 +146,41 @@ export async function setReviewStatus(
   );
 }
 
+/**
+ * Ids of the attempts still waiting for review that ended as this stored
+ * result: a practice attempt by its result id, a contest attempt by its
+ * contest and timestamp.
+ */
+export async function findPendingForResult(
+  uid: string,
+  result: Pick<DBResult, "_id" | "timestamp" | "contest">,
+): Promise<ObjectId[]> {
+  const contestId =
+    result.contest?.kind === "contest" ? result.contest.id : undefined;
+  const docs = await getEvidenceCollection()
+    .find(
+      {
+        uid,
+        "review.status": "pending",
+        $or: [
+          { "review.resultId": result._id.toHexString() },
+          ...(contestId !== undefined
+            ? [
+                {
+                  "review.leaderboard.kind": "contest",
+                  "review.leaderboard.contestId": contestId,
+                  "review.result.timestamp": result.timestamp,
+                },
+              ]
+            : []),
+        ],
+      } as Record<string, unknown>,
+      { projection: { _id: 1 } },
+    )
+    .toArray();
+  return docs.map((doc) => doc._id);
+}
+
 /** Attempts of this user still held off the leaderboards. */
 export async function countPendingAttempts(uid: string): Promise<number> {
   await ensureIndexes();

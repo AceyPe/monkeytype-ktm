@@ -57,6 +57,7 @@ import { ObjectId } from "mongodb";
 import { hideResult, unhideResult } from "../../utils/hidden-results";
 import {
   putBackOnLeaderboards,
+  rejectPendingForHiddenResult,
   takeOffLeaderboards,
 } from "../../anticheat/review";
 import {
@@ -212,7 +213,7 @@ export async function setResultHiddenAsAdmin(
   const dailyLeaderboardsConfig = req.ctx.configuration.dailyLeaderboards;
 
   // throws 404 for an unknown result
-  await ResultDAL.getResult(uid, resultId, true);
+  const current = await ResultDAL.getResult(uid, resultId, true);
   const id = new ObjectId(resultId);
 
   if (hidden) {
@@ -226,6 +227,13 @@ export async function setResultHiddenAsAdmin(
       );
       void addLog("admin_result_hidden", { uid, resultId }, adminUid);
     }
+    // a hidden test still waiting for the anticheat review counts as rejected
+    await rejectPendingForHiddenResult(
+      uid,
+      current,
+      adminUid,
+      dailyLeaderboardsConfig,
+    );
   } else {
     const before = await unhideResult(uid, id);
     if (before !== null) {

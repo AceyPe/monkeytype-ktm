@@ -143,6 +143,29 @@ export async function reviewAttempt(
     : "Ban lifted (this attempt stays off the leaderboard)";
 }
 
+/**
+ * An admin hid this result by hand: an attempt of it still waiting for review
+ * is rejected, so the anticheat dashboard agrees with the user's history.
+ * Returns how many were rejected.
+ */
+export async function rejectPendingForHiddenResult(
+  uid: string,
+  result: Pick<DBResult, "_id" | "timestamp" | "contest">,
+  adminUid: string,
+  dailyLeaderboardsConfig: Configuration["dailyLeaderboards"],
+): Promise<number> {
+  const ids = await Store.findPendingForResult(uid, result);
+  for (const id of ids) {
+    await reviewAttempt(
+      id.toHexString(),
+      "reject",
+      adminUid,
+      dailyLeaderboardsConfig,
+    );
+  }
+  return ids.length;
+}
+
 /** The attempt's entry in the user's test history, if it was stored. */
 async function findStoredAttempt(
   uid: string,

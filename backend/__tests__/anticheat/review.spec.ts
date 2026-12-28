@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { getCurrentDayTimestamp } from "@monkeytype/util/date-and-time";
-import { reviewAttempt } from "../../src/anticheat/review";
+import {
+  rejectPendingForHiddenResult,
+  reviewAttempt,
+} from "../../src/anticheat/review";
 import * as Store from "../../src/anticheat/store";
 import * as Bans from "../../src/anticheat/leaderboard-bans";
 import * as ContestResultDAL from "../../src/dal/contest-result";
@@ -399,6 +402,44 @@ describe("reviewAttempt", () => {
       expect(lbPbs.time["60"].english.wpm).toBe(90);
       expect(dailyRemove).toHaveBeenCalledWith(uid, 1000, dailyConfig);
       expect(status()).toBe("rejected");
+    });
+  });
+
+  describe("an admin hiding a test", () => {
+    const findPending = vi.spyOn(Store, "findPendingForResult");
+
+    it("rejects the attempt still waiting for review", async () => {
+      findPending.mockResolvedValueOnce([new ObjectId(evidenceId)]);
+      getEvidence.mockResolvedValue(
+        evidence({ leaderboard: practice, resultId: "r1" }),
+      );
+
+      const rejected = await rejectPendingForHiddenResult(
+        uid,
+        stored,
+        admin,
+        dailyConfig,
+      );
+
+      expect(rejected).toBe(1);
+      expect(findPending).toHaveBeenCalledWith(uid, stored);
+      expect(setStatus).toHaveBeenCalledWith(
+        new ObjectId(evidenceId),
+        "rejected",
+        admin,
+      );
+    });
+
+    it("does nothing when no attempt is waiting", async () => {
+      findPending.mockResolvedValueOnce([]);
+      const rejected = await rejectPendingForHiddenResult(
+        uid,
+        stored,
+        admin,
+        dailyConfig,
+      );
+      expect(rejected).toBe(0);
+      expect(setStatus).not.toHaveBeenCalled();
     });
   });
 });
